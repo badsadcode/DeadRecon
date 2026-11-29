@@ -109,6 +109,8 @@ night. Darkness is a stealth tool like rain.
    between sessions.
 7. **Towns.** Market town first, then the provincial town.
 8. **Friendly camps and the region turning.**
+9. **Sides, relations and moods**: the simulation layer that ties all of this together. Planned in
+   [LIVING_WORLD_PLAN.md](LIVING_WORLD_PLAN.md).
 
 Each step is playable on its own. Co-op stays planned for later; this design assumes several players in the same world
 and nothing here should block it.
