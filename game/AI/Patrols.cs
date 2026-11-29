@@ -207,7 +207,7 @@ public partial class Patrols : Node
     private void Acts(Vector3 me)
     {
         // Village acts: a party of soldiers in the village while it lasts.
-        foreach (var act in Region.Active.Where(a => a.Kind != Region.ActKind.Convoy))
+        foreach (var act in Region.Active.Where(a => a.Kind != Region.ActKind.Convoy && !a.Claimed))
         {
             if (_parties.ContainsKey(act.Id) || act.Site >= Towns.Sites.Count) continue;
             var site = Towns.Sites[act.Site];

@@ -61,6 +61,8 @@ public static class Region
         public ActState State { get; set; }
         /// <summary>Arrests: who they've come for. Convoys: "reoccupy" when the checkpoint was empty.</summary>
         public string Detail { get; set; } = "";
+        /// <summary>You've taken the operation against it: it waits (nothing starts or finishes) until that's over.</summary>
+        public bool Claimed { get; set; }
         public int End => Start + Hours;
     }
 
@@ -315,6 +317,7 @@ public static class Region
     {
         foreach (var a in _s.Acts.ToList())
         {
+            if (a.Claimed) { if (a.State == ActState.Pending) a.Start = Math.Max(a.Start, Now); else if (a.State == ActState.Active) a.Hours = Math.Max(a.Hours, Now - a.Start + 1); continue; }
             if (a.State == ActState.Pending && a.Start <= Now) Begin(a);
             else if (a.State == ActState.Active && a.End <= Now)
             {
@@ -408,19 +411,19 @@ public static class Region
         switch (a.Kind)
         {
             case ActKind.Tax:
-                Shake(a.Site, Mood.Celebrating, 12, "the rice is still theirs");
+                Shake(a.Site, Mood.Celebrating, 12, "the rice is still theirs", force: true);
                 DeadRecon.People.Support.Change(a.Site, 12, "you stopped the army taking their rice");
                 Add($"The rice tax at {s.Name} never got back to the army.", a.Site);
                 MaybeReprisal(a.Site, .5f, "for the rice that never reached them");
                 break;
             case ActKind.Arrest:
-                Shake(a.Site, Mood.Celebrating, 12, $"{a.Detail} is still home");
+                Shake(a.Site, Mood.Celebrating, 12, $"{a.Detail} is still home", force: true);
                 DeadRecon.People.Support.Change(a.Site, 15, $"you stopped them taking {a.Detail}");
                 Add($"The soldiers who came for {a.Detail} in {s.Name} never left.", a.Site);
                 MaybeReprisal(a.Site, .4f, "for the soldiers who never came back");
                 break;
             case ActKind.Reprisal:
-                Shake(a.Site, Mood.Celebrating, 12, "the soldiers who came to punish them are dead");
+                Shake(a.Site, Mood.Celebrating, 12, "the soldiers who came to punish them are dead", force: true);
                 DeadRecon.People.Support.Change(a.Site, 20, "you protected them from the army");
                 Add($"The army came to punish {s.Name}, and didn't come back.", a.Site);
                 break;
@@ -493,6 +496,47 @@ public static class Region
 
     private static string Count(int n) => n switch { 1 => "One", 2 => "Two", 3 => "Three", 4 => "Four", 5 => "Five", _ => n.ToString() };
 
+    // ================================================================= operations against the acts (build step 3)
+
+    /// <summary>You took the operation against this act: it holds still until the operation's over.</summary>
+    public static void Claim(int id) { if (_s.Acts.FirstOrDefault(a => a.Id == id) is { } a) { a.Claimed = true; Save(); } }
+    public static void Unclaim(int id) { if (_s.Acts.FirstOrDefault(a => a.Id == id) is { } a && a.Claimed) { a.Claimed = false; Save(); } }
+    /// <summary>A new operation: claims from one you walked away from let go.</summary>
+    public static void UnclaimAllBut(int id) { foreach (var a in _s.Acts) if (a.Id != id) a.Claimed = false; }
+
+    /// <summary>You brought a prisoner home.</summary>
+    public static void Released(int checkpoint, string prisoner, int village)
+    {
+        At(checkpoint)?.Prisoners.Remove(prisoner);
+        string name = prisoner.Split(" of ")[0];
+        if (village >= 0)
+        {
+            Shake(village, Mood.Celebrating, 12, $"{name} is home", force: true);
+            DeadRecon.People.Support.Change(village, 20, $"you brought {name} home");
+        }
+        Nudge(Side.Garrison, -4, $"you took {name} out of their cage");
+        Add($"{name} is home{(Site(village) is { } v ? " in " + v.Name : "")}. The army doesn't know how.", village);
+        Save();
+    }
+
+    /// <summary>You ambushed the tax party: the rice goes home (stopped before it was taken, or carried back after).</summary>
+    public static void RiceSaved(int act, int village)
+    {
+        var a = _s.Acts.FirstOrDefault(x => x.Id == act);
+        if (a != null) a.Claimed = false;
+        if (a != null && a.State is ActState.Pending or ActState.Active) { if (a.State == ActState.Pending) a.State = ActState.Active; Foil(act); return; }
+        if (At(village) is { } p)
+        {
+            p.Supplies = Math.Min(100, p.Supplies + 30);
+            if (p.Mood is Mood.Hungry or Mood.Angry) { p.Mood = Mood.Calm; p.Why = ""; }
+            Shake(village, Mood.Celebrating, 12, "the rice came back", force: true);
+            DeadRecon.People.Support.Change(village, 12, "you brought their rice back");
+        }
+        Nudge(Side.Garrison, -5, "you ambushed their tax party");
+        Add($"The tax party never got back. {Site(village)?.Name}'s rice went home.", village);
+        Save();
+    }
+
     /// <summary>Tests: plan an act to start now (or in <paramref name="inHours"/>).</summary>
     public static Act TestPlan(ActKind kind, int site, int from, int hours, int men, string detail = "", int inHours = 0) =>
         Plan(kind, site, from, inHours, hours, men, detail);
@@ -517,9 +561,10 @@ public static class Region
     public static void SetSupport(int site, float v) { if (At(site) is { } p) { p.Support = v; Save(); } }
 
     /// <summary>A place's mood changes, if the new one is at least as strong as what they're feeling now.</summary>
-    public static void Shake(int site, Mood mood, float hours, string why, bool note = true)
+    public static void Shake(int site, Mood mood, float hours, string why, bool note = true, bool force = false)
     {
         if (At(site) is not { } p) return;
+        if (force) p.MoodHours = 0;   // (good news that settles what they were afraid of)
         if (!Shake(p, mood, hours, why)) return;
         if (note && Site(site) is { } s) Add($"{s.Name} is {Describe(mood, s.Kind == "outpost")}: {why}.", site);
         Save();
@@ -529,7 +574,7 @@ public static class Region
 
     private static bool Shake(Place p, Mood mood, float hours, string why)
     {
-        if (p.Mood != Mood.Calm && Weight(mood) < Weight(p.Mood) && p.MoodHours > 1) return false;
+        if (p.Mood != Mood.Calm && Weight(mood) < Weight(p.Mood) && p.MoodHours > 1) return false;   // (forced: MoodHours is 0)
         bool same = p.Mood == mood;
         p.Mood = mood; p.MoodHours = Math.Max(hours, same ? p.MoodHours : 0); p.Why = why;
         return !same;

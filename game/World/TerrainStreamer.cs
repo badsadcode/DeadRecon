@@ -92,7 +92,9 @@ public partial class TerrainStreamer : Node3D
         _groundMaterial = ground;
         TextureMix = all ? 1 : 0;
         // Rivers: badsadcode/river's water (river.gdshader), fed per vertex by BuildWater.
-        _waterMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://game/World/river.gdshader") };
+        // Drawn first of everything see-through: the ribbons are long, and Godot orders transparent things by their
+        // centres, so a river whose middle was nearer than a smoke column got drawn over the smoke.
+        _waterMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://game/World/river.gdshader"), RenderPriority = -10 };
         _waterMaterial.SetShaderParameter("ripple_large", RippleLarge.Value);
         _waterMaterial.SetShaderParameter("ripple_small", RippleSmall.Value);
         _waterMaterial.SetShaderParameter("foam_tex", FoamTex.Value);

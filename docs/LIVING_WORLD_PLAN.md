@@ -24,7 +24,17 @@
 > hit). Off-screen it all resolves by itself; within 380 m it's real: soldiers in the village (villagers hide during
 > arrests and reprisals), the jeep on the road. Kill the party and it's foiled: the village celebrates and likes you
 > more, the Garrison likes you less, and may come back angrier. The Valley page shows what's happening **now**, and
-> checkpoints show their prisoners. Test: `--acttest=<dir>`. Next: step 3, operations from events.
+> checkpoints show their prisoners. Test: `--acttest=<dir>`.
+>
+> **Step 3 (operations from events), first cut, is in.** `game/Mission/EventOps.cs`: up to two radio cards
+> ("FROM THE VALLEY") come from live events within 1.7 km of home: a reprisal on its way → **Hold the village** at
+> that village; a rice tax → **Ambush** on the road out of that village toward the tax party's checkpoint (take the
+> sergeant's tax ledger); an arrested villager → **Rescue** from a camp in the jungle behind the checkpoint that holds
+> them (a villager, not a soldier; they go home, not to your camp). The card and briefing say why. Taking one
+> **claims** the act: it waits while you're on the way. Win and the region hears (the act foiled, the rice home, the
+> prisoner released, the village celebrating); fail and the act carries on. Saved operations remember their event.
+> Test: `--eventtest=<dir>`. Not yet: the 2-3 *settings* per operation kind (rescue from a village hut or a moving
+> jeep, intel from a courier), and details read from the world state (alert army: more men).
 
 ## The idea in one paragraph
 

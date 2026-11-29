@@ -99,7 +99,7 @@ public partial class Villages : Node3D
         _charred = T("weathered_planks", 1.5f, new Color(.22f, .19f, .17f), .95f, () => M(new Color(.16f, .14f, .13f), .95f, Grain(), .9f));
         _soil = M(new Color(.62f, .55f, .40f), .95f, Tex(64, (x, y) => H(x / 2, y / 2, 11) * .5f + H(x / 7, y / 7, 12) * .5f,
                   new Color(.22f, .19f, .12f), new Color(.55f, .50f, .34f)), 1.1f);
-        _paddyWater = new ShaderMaterial { Shader = GD.Load<Shader>("res://game/World/paddy.gdshader") };
+        _paddyWater = new ShaderMaterial { Shader = GD.Load<Shader>("res://game/World/paddy.gdshader"), RenderPriority = -10 };
         ShaderMaterial Crop(Color root, Color tip, float height)
         {
             var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://game/World/crop.gdshader") };

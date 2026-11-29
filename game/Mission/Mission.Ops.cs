@@ -104,12 +104,21 @@ public partial class Mission
                             }
                             if (steep) { steepSpots.Add((pts[i], r, i)); continue; }
                             float d = Flat(pts[i] - spawn);
-                            if (d < 300 || d > 650 || towns.Sites.Exists(s => Flat(s.Centre - pts[i]) < s.Radius + 60)) continue;
+                            // A tax party: on the road out of that village, toward their checkpoint.
+                            if (Event?.What == EventOps.Tax && Event.Site >= 0)
+                            {
+                                float dv = Flat(pts[i] - towns.Sites[Event.Site].Centre);
+                                if (dv < 120 || dv > 900 || d > 2000 || towns.Sites.Exists(s => Flat(s.Centre - pts[i]) < s.Radius + 60)) continue;
+                            }
+                            else if (d < 300 || d > 650 || towns.Sites.Exists(s => Flat(s.Centre - pts[i]) < s.Radius + 60)) continue;
                             if (home is { } h && Flat(h - pts[i]) < 200) continue;
                             spots.Add((pts[i], r, i));
                         }
                     }
                 if (spots.Count == 0) spots = steepSpots;
+                // Tax: the spots nearest the village (they're carrying the sacks, they won't have gone far).
+                if (Event?.What == EventOps.Tax && Event.Site >= 0 && spots.Count > 6)
+                    spots = spots.OrderBy(s => Flat(s.P - towns!.Sites[Event.Site].Centre)).Take(6).ToList();
                 if (spots.Count > 0)
                 {
                     var (p, road, at) = spots[_rng.RandiRange(0, spots.Count - 1)];
@@ -169,6 +178,7 @@ public partial class Mission
             case Op.Defend:
             {
                 var near = towns?.Sites.Where(s => s.Kind is "village" or "hamlet" && Flat(s.Centre - spawn) is > 200 and < 1500).ToList() ?? new();
+                if (Event?.What == EventOps.Reprisal && towns != null && Event.Site >= 0 && Event.Site < towns.Sites.Count) near = new() { towns.Sites[Event.Site] };
                 if (near.Count == 0) { Kind = Op.Drop; PlanAway(spawn); return; }
                 _site = near.OrderByDescending(s => Support.Get(s.Index) >= 15 ? 1 : 0).ThenBy(s => Flat(s.Centre - spawn)).First();
                 Camp = IntelAt = Ground(_site.Centre);
@@ -462,11 +472,18 @@ public partial class Mission
                     Until = () => _targets.Exists(g => IsInstanceValid(g) && (g.GlobalPosition.DistanceTo(Camp) < 45 || g.TimesAlerted > 0 || g.State == Guard.Mood.Dead)),
                 };
                 yield return new KillAll { Who = () => _targets, What = "spring the ambush", Label = "PATROL" };
-                yield return new SearchBody
-                {
-                    Who = () => _leader, What = "take the patrol leader's map case", Prompt = "Take his map case", Label = "MAP CASE",
-                    Done = () => { Kit.Current?.AddIntel("the patrol leader's map case"); Hud("Got the map case. Get it home."); },
-                };
+                if (Event?.What == EventOps.Tax)
+                    yield return new SearchBody
+                    {
+                        Who = () => _leader, What = "take the sergeant's tax ledger", Prompt = "Take the tax ledger", Label = "LEDGER",
+                        Done = () => { Kit.Current?.AddIntel("the tax ledger"); Hud("Got the ledger. The village's rice can go home. Now you do too."); },
+                    };
+                else
+                    yield return new SearchBody
+                    {
+                        Who = () => _leader, What = "take the patrol leader's map case", Prompt = "Take his map case", Label = "MAP CASE",
+                        Done = () => { Kit.Current?.AddIntel("the patrol leader's map case"); Hud("Got the map case. Get it home."); },
+                    };
                 yield return new GetOut();
                 break;
             case Op.Pilot when ChainId == "pilot":
@@ -586,7 +603,7 @@ public partial class Mission
 
     // ================================================================= words
 
-    private string BriefingJob(string where) => Kind switch
+    private string BriefingJob(string where) => Event != null ? EventBriefing(where) : Kind switch
     {
         Op.Radio => $"You're on your own out here, with no way to call anyone. There's {where}, and they have a field radio on a desk. " +
                     "Take it. Then find a quiet spot, well away from them, and set it up (Tab, right-click the radio). That's home.",
@@ -606,7 +623,29 @@ public partial class Mission
         _ => $"Take {IntelName} from the radio desk at {where}. {_why}",
     };
 
-    private string DoneText() => Kind switch
+    /// <summary>The briefing for an operation from the valley: why it's happening comes first.</summary>
+    private string EventBriefing(string where)
+    {
+        string to = $"{Flat(Camp - Player.GlobalPosition):0} m {Compass(Camp - Player.GlobalPosition)} of you";
+        string village = Event!.Site >= 0 && Settlements.Current is { } t && Event.Site < t.Sites.Count ? t.Sites[Event.Site].Name : "the village";
+        return Event.What switch
+        {
+            EventOps.Rescue => $"The army took {_prisonerName} from {village}. They're keeping {_prisonerName} in a bamboo cage at {where}, behind the checkpoint. Pick the lock (hold F) and walk {_prisonerName} home.",
+            EventOps.Tax => $"The tax party is carrying {village}'s rice back along the road, {to}. Get beside the road first, let them come, spring it. The sergeant has the tax ledger: take it, and the rice goes home.",
+            EventOps.Reprisal => $"Soldiers are on their way to punish {village}. It's {to}. Get there first and drive them off. When the first lot run into trouble, more will come.",
+            _ => Kind.ToString(),
+        };
+    }
+
+    private string DoneText() => Event?.What switch
+    {
+        EventOps.Rescue => $"{_prisonerName} is free. {(Event.Site >= 0 && Settlements.Current is { } t1 && Event.Site < t1.Sites.Count ? t1.Sites[Event.Site].Name : "The village")} will hear who did it.",
+        EventOps.Tax => "The tax party won't be collecting anything. The rice is going home.",
+        EventOps.Reprisal => $"{_site?.Name} is still standing, every house of it. They'll remember who came.",
+        _ => KindDoneText(),
+    };
+
+    private string KindDoneText() => Kind switch
     {
         Op.Radio => "The radio's up. It crackles. That's home now: operations, news and gossip come through it, and you can build here.",
         Op.Cache => "Their cache is a smoking hole.",

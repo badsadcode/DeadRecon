@@ -31,6 +31,8 @@ public sealed class OperationSave
     public bool Loud { get; set; }
     public string ChainId { get; set; } = "";
     public int ChainPart { get; set; }
+    /// <summary>The valley event it's about (EventOps), if any.</summary>
+    public EventOps.EventOp? Event { get; set; }
 
     /// <summary>Handed straight to the next scene load (tests: a save that never touches the disk).</summary>
     public static OperationSave? Pending;

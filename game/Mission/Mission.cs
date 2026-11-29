@@ -36,6 +36,10 @@ public partial class Mission : Node3D
     public static (Op Kind, int Seed)? Next;
     /// <summary>The chain the next operation belongs to (Chains.cs), if any.</summary>
     public static (string Id, int Part)? NextChain;
+    /// <summary>The valley event the next operation is about (EventOps.cs), if any.</summary>
+    public static EventOps.EventOp? NextEvent;
+    /// <summary>The valley event this operation is about: where, who, why; its result goes back to the region.</summary>
+    public EventOps.EventOp? Event;
     public string? ChainId;
     public int ChainPart;
     /// <summary>The camp raised the alarm at some point (chains remember it).</summary>
@@ -161,6 +165,10 @@ public partial class Mission : Node3D
         var prisoners = DeadRecon.Data.Content.Strings("soldier_names", Prisoners);
         _prisonerName = prisoners[_rng.RandiRange(0, prisoners.Length - 1)];
         if (ChainId == "pilot") _prisonerName = "Lieutenant Hale";
+        if (Event?.What == EventOps.Rescue) _prisonerName = Event.PrisonerName;
+        // An operation against an act holds the act still until it's over (and lets go of any you walked away from).
+        Region.UnclaimAllBut(Event?.Act ?? -1);
+        if (Event is { Act: > 0 } claimed) Region.Claim(claimed.Act);
         TreeScatter.Clearings.Clear();
         if (kind == Op.None) { State = Phase.Complete; GD.Print("[mission] at home: no operation"); return; }
         Mods = TwistsFor(kind, seed);
@@ -169,7 +177,10 @@ public partial class Mission : Node3D
         var home = HomeBase.Position;
         ExtractHome = home != null && kind != Op.Radio;
         // From home the camps are a proper walk away; the first one is close.
-        Camp = (home != null && kind != Op.Radio ? PickSite(spawn, 320, 620, CampRadius, avoid: null) : null)
+        // A rescue from the valley: the camp is in the jungle behind the checkpoint that took them.
+        var behind = Event?.What == EventOps.Rescue && Settlements.Current is { } valley && Event.From >= 0 && Event.From < valley.Sites.Count
+            ? PickSite(valley.Sites[Event.From].Centre, 110, 260, CampRadius, avoid: spawn) : null;
+        Camp = behind ?? (home != null && kind != Op.Radio ? PickSite(spawn, 320, 620, CampRadius, avoid: null) : null)
                ?? PickSite(spawn, 170, 260, CampRadius, avoid: null) ?? spawn + new Vector3(150, 0, 0);
         if (ExtractHome) Extraction = home!.Value with { Y = World.HeightAt(home.Value.X, home.Value.Z) };
         else Extraction = PickSite(Camp, 150, 240, LzRadius, avoid: spawn) ?? spawn;
@@ -565,15 +576,16 @@ public partial class Mission : Node3D
         door.GlobalPosition = Ground(c + new Vector3(0, 0, half));
         _cageDoor = door;
         IntelAt = Ground(c + new Vector3(0, 0, half + .4f), .9f);
-        // The prisoner: one of the soldier models, without his rifle.
-        var faces = SoldierBody.Catalogue();
+        // The prisoner: one of the soldier models, without his rifle (a villager from the valley looks like one).
+        var faces = Event?.What == EventOps.Rescue ? SoldierBody.Catalogue("res://assets/villagers/blocky").Where(f => !f.Contains("headman")).ToList() : SoldierBody.Catalogue();
+        if (faces.Count == 0) faces = SoldierBody.Catalogue();
         if (faces.Count == 0) return;
         _prisoner = new Villager
         {
             Lost = true, Player = Player, World = World, Seed = 777, Layout = new Villages.SiteLayout(),
             CharacterScene = faces[_rng.RandiRange(0, faces.Count - 1)], Name = "Prisoner",
-            FoundPrompt = $"\"Come on, {_prisonerName.Split(' ')[1]}. We're leaving.\"",
-            FoundLine = "About time! I'd have walked out myself, but they took my boots. ...Joking. Lead the way.",
+            FoundPrompt = $"\"Come on, {_prisonerName.Split(' ')[^1]}. We're leaving.\"",
+            FoundLine = Event != null ? "You came for me? You don't even know me. ...Never mind. Go, go, before they look!" : "About time! I'd have walked out myself, but they took my boots. ...Joking. Lead the way.",
             Calls = new[] { "Hey! HEY! Over here!", "Is that... one of ours?", "I knew you'd come. Well. I hoped.", "Psst! The lock's bamboo. Just saying." },
         };
         camp.AddChild(_prisoner);
@@ -593,22 +605,30 @@ public partial class Mission : Node3D
             AddChild(stone);
             stone.GlobalPosition = Ground(Extraction + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * 5, .05f);
         }
-        AddChild(Smoke(at, new Color(.35f, .75f, .35f, .45f), 2.5f));
+        AddChild(Smoke(at, new Color(.5f, .78f, .48f, .5f), 2.2f));
     }
 
     private static CpuParticles3D Smoke(Vector3 at, Color colour, float size)
     {
+        // Lit by the sun and the weather like everything else (unshaded, it glowed like neon in the rain), and each puff
+        // swells and slows as it rises, so the column spreads and drifts instead of standing there like a tube.
+        var grow = new Curve();
+        grow.AddPoint(new Vector2(0, .35f));
+        grow.AddPoint(new Vector2(.4f, .8f));
+        grow.AddPoint(new Vector2(1, 1));
         var smoke = new CpuParticles3D
         {
-            Amount = 40, Lifetime = 6, Direction = Vector3.Up, Spread = 12, InitialVelocityMin = .8f, InitialVelocityMax = 1.6f,
-            Gravity = new Vector3(.3f, .25f, .1f), ScaleAmountMin = size * .6f, ScaleAmountMax = size,
+            Amount = 48, Lifetime = 8, Direction = Vector3.Up, Spread = 10, InitialVelocityMin = 1f, InitialVelocityMax = 1.8f,
+            DampingMin = .15f, DampingMax = .3f,
+            Gravity = new Vector3(.55f, .2f, .25f), ScaleAmountMin = size * .9f, ScaleAmountMax = size * 1.6f, ScaleAmountCurve = grow,
             Mesh = new QuadMesh { Size = new Vector2(1, 1) },
             MaterialOverride = new StandardMaterial3D
             {
-                AlbedoColor = colour, AlbedoTexture = Puff(), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = colour, AlbedoTexture = Puff(), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 1,
                 BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, VertexColorUseAsAlbedo = true,
             },
             ColorRamp = Fade(colour),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         smoke.Position = at;
         return smoke;
@@ -811,7 +831,14 @@ public partial class Mission : Node3D
         Completed?.Invoke();
         Kit.Current?.RemoveIntel();   // handed over
         Bonuses();
-        if (Kind == Op.Prisoner && _prisoner != null && IsInstanceValid(_prisoner))
+        if (Kind == Op.Prisoner && Event != null && _prisoner != null && IsInstanceValid(_prisoner))
+        {
+            // A villager, not one of ours: home to the village, not to your camp.
+            _prisoner.Say("Thank you. I can find my own way from here. My mother will want to feed you. Forever.");
+            var spot = (HomeBase.Current?.Radio ?? Extraction) + new Vector3(-2.2f, 0, 3.2f);
+            _prisoner.Rest(spot with { Y = World.HeightAt(spot.X, spot.Z) });
+        }
+        else if (Kind == Op.Prisoner && _prisoner != null && IsInstanceValid(_prisoner))
         {
             _prisoner.Say(ExtractHome ? "Home sweet... tarp. I'll take it. Thank you. I'll be by the fire." : "My ride! Thank you. Drinks are on me. Well, on HQ.");
             // He sits by your fire (or waits at the landing zone) until the next operation picks him up.
@@ -839,6 +866,7 @@ public partial class Mission : Node3D
         GD.Print($"[mission] bonuses: {_bonusMade.Count}/{Mods.Bonuses.Count} ({string.Join(", ", _bonusMade)})");
         HomeBase.OperationDone();
         DeadRecon.World.Region.OperationEnded(true, OperationName, -1);
+        if (Event != null) EventOps.Won(Event);
         ShowPanel();
     }
 
@@ -849,6 +877,7 @@ public partial class Mission : Node3D
         _failWhy = why;
         GD.Print($"[mission] failed: {why}");
         DeadRecon.World.Region.OperationEnded(false, OperationName, -1);
+        if (Event != null) EventOps.Lost(Event);
         ShowPanel();
     }
 
@@ -898,7 +927,7 @@ public partial class Mission : Node3D
         {
             Kind = Kind.ToString(), Seed = Seed, Step = StepIndex, Elapsed = Elapsed, Hour = TimeOfDay.Current?.Hour ?? StartHour,
             X = Player.GlobalPosition.X, Y = Player.GlobalPosition.Y, Z = Player.GlobalPosition.Z, Yaw = Player.Rotation.Y,
-            Health = Player.Health, Reinforced = _reinforced, Loud = Loud, ChainId = ChainId ?? "", ChainPart = ChainPart,
+            Health = Player.Health, Reinforced = _reinforced, Loud = Loud, ChainId = ChainId ?? "", ChainPart = ChainPart, Event = Event,
             PlannedX = PlannedFrom.X, PlannedY = PlannedFrom.Y, PlannedZ = PlannedFrom.Z,
         };
         for (int i = 0; i < Math.Min(_campGuards, Guards.Count); i++)
