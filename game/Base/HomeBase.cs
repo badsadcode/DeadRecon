@@ -259,8 +259,22 @@ public partial class HomeBase : Node3D
         else Crate = null;
         if (s.Built.Contains("walls"))
         {
-            // A ring of sandbags with a gap facing +Z (the way the radio faces).
-            for (int i = 0; i < 56; i++)
+            // A ring of sandbags with a gap facing +Z (the way the radio faces): Tom's sandbag runs, two high, in
+            // chords round the circle (the old boxes if the models are missing).
+            if (DeadRecon.World.Sandbags.Available)
+            {
+                var ring = new StaticBody3D();
+                _built.AddChild(ring);
+                int chords = (int)MathF.Ceiling(MathF.Tau * Radius / 2.1f);
+                for (int i = 0; i < chords; i++)
+                {
+                    float a0 = i / (float)chords * MathF.Tau, a1 = (i + 1) / (float)chords * MathF.Tau;
+                    if (Math.Abs(Mathf.Wrap((a0 + a1) / 2 - MathF.PI / 2, -MathF.PI, MathF.PI)) < .32f) continue;
+                    DeadRecon.World.Sandbags.Run(_built, At(MathF.Cos(a0) * Radius, MathF.Sin(a0) * Radius), At(MathF.Cos(a1) * Radius, MathF.Sin(a1) * Radius),
+                        2, World.HeightAt, (ulong)(i * 7919 + 17), ring, curved: true);
+                }
+            }
+            else for (int i = 0; i < 56; i++)
             {
                 float a = i / 56f * MathF.Tau;
                 if (Math.Abs(Mathf.Wrap(a - MathF.PI / 2, -MathF.PI, MathF.PI)) < .28f) continue;

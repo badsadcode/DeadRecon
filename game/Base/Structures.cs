@@ -307,6 +307,14 @@ public partial class Structures : Node3D
                 body.AddChild(new CollisionShape3D { Shape = prism.CreateConvexShape(), Position = new Vector3(0, .9f, 0) });
                 break;
             }
+            case "wall" when DeadRecon.World.Sandbags.Available:
+            {
+                // Two of Tom's sandbag runs, one on the other: waist high, three metres.
+                DeadRecon.World.Sandbags.Run(root, new Vector3(-1.5f, 0, 0), new Vector3(1.5f, 0, 0), 2, (_, _) => 0, (ulong)(def.Id.GetHashCode() & 0xffff) + 3);
+                if (ghost) DeadRecon.World.Sandbags.Ghost(root, () => M(Sand));
+                body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3, DeadRecon.World.Sandbags.RowHeight * 2, .45f) }, Position = new Vector3(0, DeadRecon.World.Sandbags.RowHeight, 0) });
+                break;
+            }
             case "wall":
                 for (int layer = 0; layer < 3; layer++)
                     for (int i = 0; i < 5; i++)

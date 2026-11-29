@@ -776,6 +776,13 @@ public partial class Villages : Node3D
         foreach (float s in new[] { -1f, 1f })
         {
             var mid = c + side * s * (width / 2 + 3) + dir * rng.RandfRange(-2, 2);
+            if (Sandbags.Available)
+            {
+                // Tom's sandbag runs, two high (they add their own collision below with the wall's box).
+                Sandbags.Run(b.Root, mid - dir * 2.2f, mid + dir * 2.2f, 2, World.HeightAt, (ulong)(site.Index * 31 + (s > 0 ? 1 : 2)));
+                k.Shape(new BoxShape3D { Size = new Vector3(.4f, Sandbags.RowHeight * 2, 4.4f) }, new Transform3D(along, Ground(mid) + new Vector3(0, Sandbags.RowHeight, 0)));
+                continue;
+            }
             for (int layer = 0; layer < 3; layer++)
                 for (int i = 0; i < 7; i++)
                 {

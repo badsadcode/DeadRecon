@@ -83,7 +83,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -449,6 +449,7 @@ public partial class Main : Node3D
 		if (Arg("magtest", "") != "") _ = RunMagTest(Arg("magtest", ""));
 		if (Arg("sizetest", "") != "") _ = RunSizeTest(Arg("sizetest", ""));
 		if (Arg("menutest", "") != "") _ = RunMenuTest(Arg("menutest", ""));
+		if (Arg("propview", "") != "") _ = RunPropView(Arg("propview", ""), Arg("props", ""));
 		if (Arg("uitest", "") != "") _ = RunUiTest(Arg("uitest", ""));
 		if (Arg("convoytest", "") != "") _ = RunConvoyTest(Arg("convoytest", ""), Arg("spotted", "") != "");
 		string sbTest = Arg("squadbasetest", "");
@@ -1715,6 +1716,56 @@ public partial class Main : Node3D
 	/// <summary>Every gun with everything it takes fitted: the gunsmith picture and an aimed view, plus the part sizes
 	/// the attachments are scaled from (docs/ATTACHMENTS_PLAN.md, step 3).</summary>
 	/// <summary>The title screen and the options (every tab), the new-game question, credits, the pause menu.</summary>
+	/// <summary>A look at some models (--props=res://a.glb,res://b.glb): in a row in front of you, from two sides,
+	/// with their sizes as they arrive (before any re-centring).</summary>
+	private async Task RunPropView(string dir, string list)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			async Task Shot(string name) { await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+			_time.Frozen = true; _time.Hour = 11;
+			_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+			for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+			_walker.Invulnerable = true; _walker.Holstered = true;
+			var paths = list.Split(',', StringSplitOptions.RemoveEmptyEntries);
+			// Somewhere dry and fairly flat, away from the landing zone's smoke.
+			var eye = _walker.GlobalPosition;
+			for (int k = 0; k < 60; k++)
+			{
+				var c = eye + new Vector3(MathF.Cos(k * 1.7f), 0, MathF.Sin(k * 1.7f)) * (40 + k * 4);
+				var (gx, gz) = _world.ToSample(c.X, c.Z);
+				float slope = Math.Abs(_world.HeightAt(c.X + 4, c.Z) - _world.HeightAt(c.X - 4, c.Z)) + Math.Abs(_world.HeightAt(c.X, c.Z + 4) - _world.HeightAt(c.X, c.Z - 4));
+				if (!_world.NearWater((int)gx, (int)gz, 4) && slope < 1.2f) { eye = c with { Y = _world.HeightAt(c.X, c.Z) + .2f }; break; }
+			}
+			_walker.GlobalPosition = eye;
+			await Frames(60);
+			var fwd = -_walker.GlobalTransform.Basis.Z with { Y = 0 }; fwd = fwd.Normalized();
+			var right = fwd.Cross(Vector3.Up);
+			for (int i = 0; i < paths.Length; i++)
+			{
+				var node = ResourceLoader.Load<PackedScene>(paths[i]).Instantiate<Node3D>();
+				var at = eye + fwd * 5 + right * ((i - (paths.Length - 1) / 2f) * 2.8f);
+				at.Y = _world.HeightAt(at.X, at.Z);
+				AddChild(node);
+				node.GlobalPosition = at;
+				node.Rotation = new Vector3(0, MathF.Atan2(fwd.X, fwd.Z), 0);
+				var box = DeadRecon.Gear.RifleBuilder.Bounds(node);
+				GD.Print($"[propview] {paths[i]}: bounds {box.Position} size {box.Size}");
+			}
+			_walker.Look(Mathf.RadToDeg(MathF.Atan2(-fwd.X, -fwd.Z)), -18);
+			await Frames(30);
+			await Shot("1_front");
+			_walker.GlobalPosition = eye + fwd * 9 + right * 3 + Vector3.Up * 1.5f;
+			_walker.Look(Mathf.RadToDeg(MathF.Atan2(fwd.X + right.X * .5f, fwd.Z + right.Z * .5f)), -25);
+			await Frames(30);
+			await Shot("2_back");
+		}
+		catch (Exception e) { GD.PrintErr($"[propview] FAILED: {e}"); }
+		GetTree().Quit();
+	}
+
 	private async Task RunMenuTest(string dir)
 	{
 		try
