@@ -85,6 +85,22 @@ public static class Chatter
                 }));
             }
         }
+        // Places out there you haven't found: hunters and traders talk (with a direction from a village you know).
+        if (Settlements.Current is { } map)
+            foreach (var s in DeadRecon.World.Landmarks.Spots.Where(s => !Region.HasFound(s.Id) && s.Near >= 0 && s.Near < map.Sites.Count).OrderBy(s => s.At.DistanceTo(home)).Take(2))
+            {
+                var v = map.Sites[s.Near];
+                string where = $"{Km(s.At.DistanceTo(v.Centre))} {Dir(s.At - v.Centre)} of {v.Name}";
+                list.Add(("Rumour", s.Kind switch
+                {
+                    DeadRecon.World.Landmarks.Kind.Shrine => $"The old people in {v.Name} still climb to a shrine on the hill, {where}. They say it's lucky. They also say don't take anything.",
+                    DeadRecon.World.Landmarks.Kind.Firebase => $"There's an old firebase {where}. Abandoned years ago. Mostly.",
+                    DeadRecon.World.Landmarks.Kind.Plane => $"A hunter swears there's a plane in the trees {where}. Been there since before the war. This war.",
+                    DeadRecon.World.Landmarks.Kind.Smugglers => $"Boats come up the river at night and stop {where}. Nobody asks what's in the crates.",
+                    DeadRecon.World.Landmarks.Kind.Hunters => $"Hunters keep a camp {where}. Friendly, if you don't scare off their dinner.",
+                    _ => $"An army truck got burnt on the road {where}. Nobody's cleared it. Nobody wants to.",
+                }));
+            }
         // The valley: what happened lately, and the places that aren't calm.
         foreach (var n in Region.History.Where(n => (Region.Day - n.Day) * 24 + Region.Hour - n.Hour <= 12).TakeLast(2))
             list.Add(("Rumour", $"Word is: {char.ToLower(n.Text[0])}{n.Text[1..]}"));

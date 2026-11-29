@@ -36,6 +36,16 @@
 > Test: `--eventtest=<dir>`. Not yet: the 2-3 *settings* per operation kind (rescue from a village hut or a moving
 > jeep, intel from a courier), and details read from the world state (alert army: more men).
 
+> **Points of interest (30 Nov 2026), from Tom's play-test ("the jungle feels a bit empty").** `game/World/Landmarks.cs`:
+> about 17 places per world, placed where they make sense (shrines on hilltops, old firebases on flat rises, crashed
+> planes deep in the jungle, burnt trucks beside roads, smugglers' landings by rivers, hunters' camps), named after
+> the nearest village, built when you come near. Each has a cache to search once, a name card when you find it, a
+> map marker after, rumours on the radio pointing at the ones you haven't found, and sometimes 2-3 soldiers resting
+> there (firebases, wrecks, shrines). Found and searched places live in region.json. Test: `--poitest=<dir>`.
+>
+> **Next, agreed with Tom:** carry two long guns plus a sidearm; big enemy camps (the garrison base); later a real
+> city with districts (protect the neighbourhood, free the district, free the factory), Vitao growing into it first.
+
 ## The idea in one paragraph
 
 The valley has **several sides**, not just "them and you". They want things (rice, money, roads, revenge), they like

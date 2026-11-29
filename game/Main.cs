@@ -83,7 +83,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -181,6 +181,7 @@ public partial class Main : Node3D
 		_mission.StartHour = resume != null ? resume.Hour
 			: op == Mission.Op.None ? (TimeOfDay.Current?.Hour ?? _lastHour ?? TimeOfDay.StartHourFor(seed)) : _mission.Mods.Hour;
 		if (DeadRecon.Base.HomeBase.Position is { } homePos) TreeScatter.Clearings.Add((new Vector2(homePos.X, homePos.Z), DeadRecon.Base.HomeBase.Radius + 4));
+		Landmarks.Place(_world, _towns);   // points of interest (their clearings, before the trees plant)
 
 		_terrain = new TerrainStreamer { World = _world, Viewer = _walker };
 		_trees = new TreeScatter { World = _world, Viewer = _walker };
@@ -292,6 +293,21 @@ public partial class Main : Node3D
 			};
 			AddChild(_patrols);
 		}
+		AddChild(new Landmarks
+		{
+			World = _world, Towns = _towns, Viewer = _walker,
+			Spawn = testing && Arg("poitest", "") == "" ? null : (home, setup) =>
+			{
+				home.Y = _world.HeightAt(home.X, home.Z) + .2f;
+				var g = new Guard { WeaponId = DeadRecon.Gear.WeaponDef.ForGuard(new RandomNumberGenerator { Seed = (ulong)(home.X * 7919 + home.Z * 104729 + 5) }).Id, Target = _walker, Terrain = _terrain, World = _world, Home = home };
+				setup?.Invoke(g);
+				AddChild(g);
+				g.GlobalPosition = home;
+				_guards.Add(g);
+				return g;
+			},
+			Despawn = g => { _guards.Remove(g); g.QueueFree(); },
+		});
 
 		_weather = new Weather { Camera = _walker.Camera, Environment = worldEnv.Environment, Sun = sun, Terrain = _terrain, Trees = _trees, Cover = _cover };
 		AddChild(_weather);
@@ -427,6 +443,7 @@ public partial class Main : Node3D
 		if (Arg("risktest", "") != "") _ = RunRiskTest();
 		if (Arg("zootest", "") != "") _ = RunZooTest(Arg("zootest", ""));
 		if (Arg("calltest", "") != "") _ = RunCallTest();
+		if (Arg("poitest", "") != "") _ = RunPoiTest(Arg("poitest", ""));
 		if (Arg("snaketest", "") != "") _ = RunSnakeTest(Arg("snaketest", ""));
 		if (Arg("rocktest", "") != "") _ = RunRockTest(Arg("rocktest", ""));
 		if (Arg("resumetest", "") != "") _ = RunResumeTest(Arg("resumetest", ""));
@@ -2922,6 +2939,52 @@ public partial class Main : Node3D
 	}
 
 	/// <summary>Elephants spooked by you: how many trumpets in 20 seconds of standing among them (was ~30 a second).</summary>
+	/// <summary>Points of interest: where they went, each one up close (built, found, its cache), and the rumours.</summary>
+	private async Task RunPoiTest(string dir)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			async Task Shot(string name) { await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+			string file = Path.Combine(dir, "region_test.json");
+			if (File.Exists(file)) File.Delete(file);
+			DeadRecon.World.Region.TestFile = file;
+			DeadRecon.World.Region.Load(_world.Name, _towns);
+			_time.Frozen = true; _time.Hour = 10.5f;
+			_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+			_walker.Invulnerable = true; _walker.Holstered = true;
+			for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+			for (int k = 0; k < 6; k++) { var (who, text) = DeadRecon.Base.Chatter.Next(_walker.GlobalPosition); if (who == "Rumour") GD.Print($"[poitest] rumour: {text}"); }
+			foreach (var s in Landmarks.Spots) GD.Print($"[poitest] {s.Id}: {s.Name} at {s.At.X:0},{s.At.Z:0} (height {s.At.Y:0})");
+			var done = new System.Collections.Generic.HashSet<Landmarks.Kind>();
+			foreach (var s in Landmarks.Spots)
+			{
+				if (!done.Add(s.Kind)) continue;
+				var dir2 = new Vector3(MathF.Cos(s.Yaw + .8f), 0, MathF.Sin(s.Yaw + .8f));
+				var eye = s.At + dir2 * (s.Kind == Landmarks.Kind.Firebase ? 22 : 15);
+				eye.Y = _world.HeightAt(eye.X, eye.Z) + .2f;
+				_walker.SetFlying(true); _walker.GlobalPosition = eye + Vector3.Up * 2; _walker.Velocity = Vector3.Zero;
+				int before = DeadRecon.Gear.Kit.LootCount;
+				for (int f = 0; f < 600 && !_terrain.HasCollisionAt(eye); f++) await Frames(1);
+				await Frames(90);
+				var d = s.At - _walker.Camera.GlobalPosition;
+				_walker.Look(Mathf.RadToDeg(MathF.Atan2(-d.X, -d.Z)), Mathf.RadToDeg(MathF.Atan2(d.Y + 1, new Vector2(d.X, d.Z).Length())));
+				await Frames(30);
+				await Shot($"{(int)s.Kind}_{s.Kind}");
+				_walker.GlobalPosition = s.At + dir2 * 6 + Vector3.Up * 2;
+				await Frames(30);
+				GD.Print($"[poitest] {s.Name}: loot spots +{DeadRecon.Gear.Kit.LootCount - before}, found {DeadRecon.World.Region.HasFound(s.Id)}");
+			}
+			_walker.SetFlying(false);
+			var map = DeadRecon.World.Region.Places;
+			GD.Print($"[poitest] found {Landmarks.Spots.Count(s => DeadRecon.World.Region.HasFound(s.Id))} of {Landmarks.Spots.Count}");
+		}
+		catch (Exception e) { GD.PrintErr($"[poitest] FAILED: {e}"); }
+		DeadRecon.World.Region.TestFile = null;
+		GetTree().Quit();
+	}
+
 	private async Task RunCallTest()
 	{
 		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }

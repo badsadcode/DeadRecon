@@ -247,9 +247,29 @@ public partial class MapView : Control
         DrawTextureRect(_fog, full, false);
     }
 
+    /// <summary>Points of interest you've found: a small diamond and the name, drawn in ink like the paper map.</summary>
+    private void DrawLandmarks(Color ink)
+    {
+        foreach (var s in DeadRecon.World.Landmarks.Spots)
+        {
+            if (!DeadRecon.World.Region.HasFound(s.Id)) continue;
+            var p = ToScreen(s.At.X, s.At.Z);
+            if (p.X < -100 || p.Y < -40 || p.X > Size.X + 100 || p.Y > Size.Y + 40) continue;
+            bool searched = DeadRecon.World.Region.HasTaken(s.Id);
+            if (!(s.Kind == DeadRecon.World.Landmarks.Kind.Firebase && UiArt.Icon(this, UiArt.Map("firebase"), new Rect2(p - Vector2.One * 11, Vector2.One * 22), ink)))
+            {
+                var d = new[] { p + new Vector2(0, -7), p + new Vector2(6, 0), p + new Vector2(0, 7), p + new Vector2(-6, 0) };
+                if (searched) DrawPolyline(new[] { d[0], d[1], d[2], d[3], d[0] }, ink, 1.6f);
+                else DrawColoredPolygon(d, ink);
+            }
+            if (_mpp < 5) UiStyle.Text(this, p + new Vector2(10, 4), s.Name, 11, ink);
+        }
+    }
+
     private void DrawPlaces(Color ink)
     {
         if (Towns == null) return;
+        DrawLandmarks(ink);
         Settlements.Site? hover = null;
         foreach (var s in Towns.Sites)
         {

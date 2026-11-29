@@ -79,6 +79,9 @@ public static class Region
         public List<Place> Places { get; set; } = new();
         public List<Note> History { get; set; } = new();
         public List<Act> Acts { get; set; } = new();
+        /// <summary>Points of interest you've found, and the ones whose cache you've searched (Landmarks).</summary>
+        public List<string> FoundPlaces { get; set; } = new();
+        public List<string> TakenPlaces { get; set; } = new();
         public int NextAct { get; set; } = 1;
         /// <summary>The Garrison's hunger: grows by the hour, a rice tax resets it.</summary>
         public float RiceNeed { get; set; } = 12;
@@ -495,6 +498,13 @@ public static class Region
     private static void Relate(Side a, Side b, float delta) => _s.Relations[Key(a, b)] = Math.Clamp(Relation(a, b) + delta, -100, 100);
 
     private static string Count(int n) => n switch { 1 => "One", 2 => "Two", 3 => "Three", 4 => "Four", 5 => "Five", _ => n.ToString() };
+
+    // ================================================================= places you've found (Landmarks)
+
+    public static bool HasFound(string id) => _s.FoundPlaces.Contains(id);
+    public static void Found(string id) { if (!_s.FoundPlaces.Contains(id)) { _s.FoundPlaces.Add(id); Save(); } }
+    public static bool HasTaken(string id) => _s.TakenPlaces.Contains(id);
+    public static void Took(string id) { if (!_s.TakenPlaces.Contains(id)) { _s.TakenPlaces.Add(id); Save(); } }
 
     // ================================================================= operations against the acts (build step 3)
 

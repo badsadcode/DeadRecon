@@ -78,6 +78,8 @@ public partial class Kit : Node
     }
     private static readonly HashSet<string> LootKeys = new(), Looted = new();
     public static void ClearLoot() { Loot.Clear(); LootKeys.Clear(); }
+    /// <summary>Already taken (remembered somewhere else, e.g. the valley's save): it won't be offered.</summary>
+    public static void MarkLooted(string key) => Looted.Add(key);
     public static int LootCount => Loot.Count;
     private bool _fWas, _hWas, _lWas;
 
