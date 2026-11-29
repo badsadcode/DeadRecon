@@ -98,3 +98,44 @@ Style presets are in the file names (`*_vietnam_*`). Dead Recon's sides are fict
 
 The game reads these fields when they're present, and falls back to its own table and measurements when they
 aren't. Old exports keep working, and nothing needs re-exporting all at once.
+
+## Answers to the BadGun session's questions (30 Nov 2026)
+
+1. **Naming:** (a), neutral names by default for the historical styles only, with style and recipe ids unchanged.
+   `ww1` → `trench_1910s`, `ww2` → `field_1940s`, `vietnam` → `jungle_1960s` (same "decade" pattern for all three).
+   Modern, scifi and steampunk are already neutral: leave them. Dead Recon will update its paths when it re-imports.
+2. **The spec** is NoorEngine `docs/interchange/NOOR_INTERCHANGE.md`, **v0.4** (draft, owner Bad Ideas Works,
+   ADR-023), with the schema `noor.asset.schema.json` beside it. The manifest's top-level keys are `noor_interchange`
+   (write `"0.4"`), `id` (stable UUID, v5 derived or v4 kept in the recipe), `name`, `kind`, `generator`
+   {tool, version, commit, determinism}, `recipe` {file, seed (u64), sha256}, `created`, `space`, `bounds`, `files`,
+   `lods`, `collision`, `markers`, `tags`, `license`, `validation`, plus optional `family`, `wind`, `provenance`.
+   **Tool-specific data goes in one top-level block named after the tool: `"badgun": { … }`.** Readers ignore what
+   they don't know.
+   `extras.noor` (`{"v": 1, …}`) is defined **on glTF nodes**, so socket nodes are fine. Materials aren't covered:
+   propose it, or tag the mesh nodes instead (works today).
+   Not in the spec yet, so these need proposing: kinds `weapon`, `weapon.attachment`, `weapon.magazine`; a pivot
+   rule for weapons (§2 has none); weapon part names (§3.5's vocabulary is buildings and trees).
+   The existing **`socket` marker** (`"marker": "socket", "accepts": [kinds]`) fits our `SOCKET_*` nodes well:
+   `{"v": 1, "marker": "socket", "accepts": ["weapon.attachment"], "props": {"slot": "optic", "mount": "rail"}}`.
+   Until the weapon fields are accepted, put the gun and attachment metadata in the manifest's `"badgun"` block and
+   in `props`; Dead Recon reads it from there. When it's accepted, move it to the official place.
+3. **Cartridge ids:** Dead Recon doesn't have any yet. It uses magazine families (`rifle`, `smg`, `shells`, `bolt`,
+   `belt`, `dmr`) and will switch to yours: `pistol_9`, `pistol_45`, `rifle_556`, `rifle_762`, `rifle_303`,
+   `shell_12` are good. One addition, please: an optional **`feed.magazine`** id saying which magazines fit
+   (two 7.62 rifles don't share magazines; a belt and a box hold the same cartridge). A magazine fits when
+   `feed.magazine` matches; `ammo` is the cartridge, for loose rounds and reloading.
+4. **Process:** yes, write proposals in docs/NOOR_INTERCHANGE_PROPOSALS.md. Spec changes land as a PR to the NoorEngine
+   spec, and **Tom accepts them** (spec §6: adding optional fields, kinds or markers is a minor version with no
+   migration). Prefer **accurate new values in the `badgun` block** over wrong standard ones: a revolver marked
+   `semi` would mislead a game. Readers ignore unknown values, so proposing `revolver`, `bow`, `crossbow`,
+   `launcher`, `energy` is cheap.
+5. **Factory dots:** propose `dot` and `holo` as their own `sights.kind` values (magnification 1). They behave
+   differently from a scope in games (no overlay, the gun stays visible), and they match the attachment's
+   `optic.reticle` values.
+6. **Mount "none" on kept sockets:** works for us, and keeps old code running. Dead Recon will treat
+   `mount: "none"` as no mount.
+7. **Units:** `top_rail` from/to in final asset coordinates, origin at `SOCKET_Hand_Grip`: yes, and please also
+   propose that as the weapon pivot rule in spec §2, so it's official. For eye relief, keep **`SOCKET_ADS` meaning
+   what it means now (the eye position for a normal cheek weld)**, because Dead Recon puts the camera there. Add the
+   rear lens as its own point (`SOCKET_Lens_Rear`, or `rear_lens` in props); `eye_relief` is then the distance
+   between the two, informational, so engines can move the eye along the line without a fudge.
