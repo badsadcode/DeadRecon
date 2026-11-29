@@ -99,9 +99,18 @@ public partial class Animal : Node3D, IDamageable
         _anim.SpeedScale = scale;
     }
 
+    /// <summary>Seconds since this animal last made a sound: big animals need a breath between calls (an elephant's
+    /// trumpet is a once-in-a-while event, not a machine gun).</summary>
+    private float _sinceCall = 99;
+    /// <summary>Every call any animal made (tests count them).</summary>
+    public static int Calls;
+    private float CallGap => Def.Call switch { "trumpet" => 9, "roar" => 6, "yelp" => .8f, _ => Def.Role == "dog" ? 1.1f : 3 };
+
     private void Call()
     {
-        if (Def.Call == "" || Player.GlobalPosition.DistanceTo(GlobalPosition) > 70) return;
+        if (Def.Call == "" || _sinceCall < CallGap || Player.GlobalPosition.DistanceTo(GlobalPosition) > 70) return;
+        _sinceCall = 0;
+        Calls++;
         _voice.Stream = DeadRecon.Audio.Synth.Animal(Def.Call, _rng.RandiRange(0, 3));
         _voice.PitchScale = _rng.RandfRange(.92f, 1.08f);
         _voice.Play();
@@ -114,6 +123,7 @@ public partial class Animal : Node3D, IDamageable
         if (Dead) return;
         float dt = (float)delta;
         _fear = Math.Max(0, _fear - dt);
+        _sinceCall += dt;
         _attackCool -= dt;
         var me = GlobalPosition;
         float toPlayer = Player.Dead ? 999 : new Vector2(Player.GlobalPosition.X - me.X, Player.GlobalPosition.Z - me.Z).Length();
@@ -230,6 +240,10 @@ public partial class Animal : Node3D, IDamageable
     private void Spook(Vector3 from)
     {
         if (Dead) return;
+        // Already running: keep going the way it chose (this is asked every frame while you're close), and only
+        // the first fright makes a sound.
+        bool fresh = _fear <= 1.5f;
+        if (!fresh) { _fear = Math.Max(_fear, 3); return; }
         var away = (GlobalPosition - from) with { Y = 0 };
         if (away.LengthSquared() < .01f) away = Vector3.Forward;
         _goal = GlobalPosition + away.Normalized().Rotated(Vector3.Up, _rng.RandfRange(-.5f, .5f)) * _rng.RandfRange(25, 45);
@@ -237,7 +251,7 @@ public partial class Animal : Node3D, IDamageable
         _fear = _rng.RandfRange(5, 9);
         _restLeft = 0;
         _angry = 0;
-        if (Def.Role is "prey" or "poultry" or "livestock" && _rng.Randf() < .5f) Call();
+        if (Def.Role is "prey" or "poultry" or "livestock" && _rng.Randf() < .6f) Call();
         // A spooked animal settles wherever it ends up.
         Home = _goal;
     }
