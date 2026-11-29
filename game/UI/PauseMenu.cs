@@ -22,7 +22,7 @@ public partial class PauseMenu : CanvasLayer
         Layer = 10;
         ProcessMode = ProcessModeEnum.Always; // keeps working while the game is paused
 
-        _root = new ColorRect { Color = new Color(.03f, .05f, .03f, .78f), Visible = false };
+        _root = new ColorRect { Color = new Color(.03f, .05f, .03f, .78f), Visible = false, Theme = UiArt.Theme };
         _root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
 
@@ -30,7 +30,9 @@ public partial class PauseMenu : CanvasLayer
         box.AddThemeConstantOverride("separation", 12);
         var centre = new CenterContainer();
         centre.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        centre.AddChild(box);
+        var sheet = new PanelContainer();   // the painted canvas panel (UiArt.Theme)
+        sheet.AddChild(box);
+        centre.AddChild(sheet);
         _root.AddChild(centre);
 
         var title = new Label { Text = "PAUSED", HorizontalAlignment = HorizontalAlignment.Center };

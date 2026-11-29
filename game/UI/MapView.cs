@@ -141,8 +141,11 @@ public partial class MapView : Control
             var p = ToScreen(target.X, target.Z);
             bool lz = Mission.State == Mission.Phase.Extract;
             var col = lz ? new Color(.2f, .55f, .25f) : new Color(.75f, .15f, .1f);
-            if (lz) DrawArc(p, 11, 0, MathF.Tau, 24, col, 3);
-            else { DrawLine(p - new Vector2(9, 9), p + new Vector2(9, 9), col, 3.5f); DrawLine(p + new Vector2(-9, 9), p + new Vector2(9, -9), col, 3.5f); }
+            if (!UiArt.Icon(this, UiArt.Map(lz ? "lz_ring" : "objective_x"), new Rect2(p - Vector2.One * 13, Vector2.One * 26)))
+            {
+                if (lz) DrawArc(p, 11, 0, MathF.Tau, 24, col, 3);
+                else { DrawLine(p - new Vector2(9, 9), p + new Vector2(9, 9), col, 3.5f); DrawLine(p + new Vector2(-9, 9), p + new Vector2(9, -9), col, 3.5f); }
+            }
             UiStyle.Text(this, p + new Vector2(14, 5), lz ? "LANDING ZONE" : "OBJECTIVE", 13, col, bold: true);
         }
         // Village jobs: a green circle (a search area) or a ring on the spot, with a label.
@@ -165,23 +168,30 @@ public partial class MapView : Control
         {
             var p = ToScreen(home.X, home.Z);
             var green = new Color(.2f, .45f, .2f);
-            DrawColoredPolygon(new[] { p + new Vector2(0, -10), p + new Vector2(9, -2), p + new Vector2(6, 8), p + new Vector2(-6, 8), p + new Vector2(-9, -2) }, green);
-            DrawPolyline(new[] { p + new Vector2(0, -10), p + new Vector2(9, -2), p + new Vector2(6, 8), p + new Vector2(-6, 8), p + new Vector2(-9, -2), p + new Vector2(0, -10) }, ink, 1.5f);
+            if (!UiArt.Icon(this, UiArt.Map("home"), new Rect2(p - Vector2.One * 12, Vector2.One * 24)))
+            {
+                DrawColoredPolygon(new[] { p + new Vector2(0, -10), p + new Vector2(9, -2), p + new Vector2(6, 8), p + new Vector2(-6, 8), p + new Vector2(-9, -2) }, green);
+                DrawPolyline(new[] { p + new Vector2(0, -10), p + new Vector2(9, -2), p + new Vector2(6, 8), p + new Vector2(-6, 8), p + new Vector2(-9, -2), p + new Vector2(0, -10) }, ink, 1.5f);
+            }
             UiStyle.Text(this, p + new Vector2(13, 5), "HOME", 13, green, bold: true);
         }
         // Your lost backpack.
         if (DeadRecon.Base.HomeBase.Saved?.Lost is { } lost)
         {
             var p = ToScreen(lost.X, lost.Z);
-            DrawRect(new Rect2(p - new Vector2(6, 7), new Vector2(12, 14)), new Color(.6f, .25f, .1f));
+            if (!UiArt.Icon(this, UiArt.Map("your_pack"), new Rect2(p - Vector2.One * 12, Vector2.One * 24)))
+                DrawRect(new Rect2(p - new Vector2(6, 7), new Vector2(12, 14)), new Color(.6f, .25f, .1f));
             UiStyle.Text(this, p + new Vector2(10, 5), "YOUR PACK", 12, new Color(.6f, .25f, .1f), bold: true);
         }
         // Your waypoint.
         if (MapMemory.Current?.Waypoint is { } wp)
         {
             var p = ToScreen(wp.X, wp.Z);
-            DrawColoredPolygon(new[] { p + new Vector2(0, -9), p + new Vector2(7, 0), p + new Vector2(0, 9), p + new Vector2(-7, 0) }, new Color(1, 1, 1));
-            DrawPolyline(new[] { p + new Vector2(0, -9), p + new Vector2(7, 0), p + new Vector2(0, 9), p + new Vector2(-7, 0), p + new Vector2(0, -9) }, ink, 1.5f);
+            if (!UiArt.Icon(this, UiArt.Map("waypoint"), new Rect2(p - Vector2.One * 12, Vector2.One * 24)))
+            {
+                DrawColoredPolygon(new[] { p + new Vector2(0, -9), p + new Vector2(7, 0), p + new Vector2(0, 9), p + new Vector2(-7, 0) }, new Color(1, 1, 1));
+                DrawPolyline(new[] { p + new Vector2(0, -9), p + new Vector2(7, 0), p + new Vector2(0, 9), p + new Vector2(-7, 0), p + new Vector2(0, -9) }, ink, 1.5f);
+            }
             float dist = new Vector2(wp.X - Player.GlobalPosition.X, wp.Z - Player.GlobalPosition.Z).Length();
             UiStyle.Text(this, p + new Vector2(12, 5), $"{dist:0} m", 12, ink);
         }
@@ -191,9 +201,19 @@ public partial class MapView : Control
             var f = -Player.Camera.GlobalTransform.Basis.Z;
             var dir = new Vector2(f.X, f.Z).Normalized();
             var side = new Vector2(-dir.Y, dir.X);
-            var tri = new[] { p + dir * 12, p - dir * 7 + side * 7, p - dir * 3, p - dir * 7 - side * 7 };
-            DrawColoredPolygon(tri, UiStyle.Amber);
-            DrawPolyline(new[] { tri[0], tri[1], tri[2], tri[3], tri[0] }, ink, 1.5f);
+            if (UiArt.Map("player_arrow") is { } arrow)
+            {
+                // (the painted arrow points up the page)
+                DrawSetTransform(p, MathF.Atan2(dir.Y, dir.X) + MathF.PI / 2, Vector2.One);
+                DrawTextureRect(arrow, new Rect2(-Vector2.One * 13, Vector2.One * 26), false);
+                DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+            }
+            else
+            {
+                var tri = new[] { p + dir * 12, p - dir * 7 + side * 7, p - dir * 3, p - dir * 7 - side * 7 };
+                DrawColoredPolygon(tri, UiStyle.Amber);
+                DrawPolyline(new[] { tri[0], tri[1], tri[2], tri[3], tri[0] }, ink, 1.5f);
+            }
         }
         // Scale bar and coordinates under the mouse.
         float bar = 500 / _mpp;
@@ -240,7 +260,8 @@ public partial class MapView : Control
             if (s.Kind == "outpost")
             {
                 var red = new Color(.75f, .15f, .1f);
-                DrawColoredPolygon(new[] { p + new Vector2(0, -8), p + new Vector2(7, 5), p + new Vector2(-7, 5) }, red);
+                if (!UiArt.Icon(this, UiArt.Map("checkpoint"), new Rect2(p - Vector2.One * 11, Vector2.One * 22)))
+                    DrawColoredPolygon(new[] { p + new Vector2(0, -8), p + new Vector2(7, 5), p + new Vector2(-7, 5) }, red);
                 if (_mpp < 6) UiStyle.Text(this, p + new Vector2(10, 4), s.Name.ToUpper(), 11, red, bold: true);
             }
             else
@@ -274,7 +295,7 @@ public partial class MapView : Control
             string line2 = hover.Kind == "outpost" ? "enemy checkpoint" : $"{hover.Describe}  ·  {Support.Describe(Support.LevelAt(hover.Index))}";
             float dist = new Vector2(hover.Centre.X - Player.GlobalPosition.X, hover.Centre.Z - Player.GlobalPosition.Z).Length();
             var box = new Rect2(p, new Vector2(260, 64));
-            DrawRect(box, new Color(.1f, .1f, .08f, .85f));
+            if (!UiArt.Frame(this, "frames/tooltip", box)) DrawRect(box, new Color(.1f, .1f, .08f, .85f));
             UiStyle.Text(this, p + new Vector2(10, 22), hover.Name, 16, UiStyle.Ink, bold: true);
             UiStyle.Text(this, p + new Vector2(10, 42), line2, 12, UiStyle.Dim);
             UiStyle.Text(this, p + new Vector2(10, 58), $"{dist / 1000:0.0} km away", 12, UiStyle.Dim);

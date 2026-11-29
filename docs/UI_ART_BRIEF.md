@@ -3,6 +3,14 @@
 *For whoever paints the interface (Codex, a human, a future Sage). Written from the code as it stands on
 29 Nov 2026, so the sizes and colours below are the real ones. Tom has the final say on look.*
 
+> **Status, 30 Nov 2026:** the set came back from Codex (assets/ui, 169 pieces at @1x and @2x, `asset_list.md` has
+> sizes and insets) and is wired in through `game/UI/UiArt.cs`: kit screen, gunsmith, map markers, field radio (paper
+> operation cards with op icons, build pictures), HUD status icons, health segments, squad order icons, dialogs, talk
+> history, the pause menu and briefing (a Godot theme), cursors. Every screen falls back to flat colour if a file is
+> missing. Not used yet: HUD hit marker, detection arcs, alert icons, compass markers, keycaps, settlement map icons,
+> the vignette. Fonts are still Bahnschrift (the OFL replacements in section 3 aren't in the project yet).
+
+
 Dead Recon is a single-player jungle tactics and stealth sandbox (Godot 4.7, C#): blocky low-poly people, lush
 green jungle, red dirt roads, rain and fog, a home camp you build, operations that come over a field radio. The
 feel is borrowed from the war-in-the-jungle era of the late sixties: field kit, canvas, paper and radios. The

@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest"));
 		DeadRecon.People.Support.Persist = !testing;   // tests neither read nor write your saved villages
 		DeadRecon.People.Support.Load(_world.Name);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -432,6 +432,7 @@ public partial class Main : Node3D
 		if (Arg("handlingtest", "") != "") _ = RunHandlingTest(Arg("handlingtest", ""));
 		if (Arg("jeep2test", "") != "") _ = RunJeep2Test(Arg("jeep2test", ""));
 		if (Arg("talktest", "") != "") _ = RunTalkTest(Arg("talktest", ""));
+		if (Arg("uitest", "") != "") _ = RunUiTest(Arg("uitest", ""));
 		if (Arg("convoytest", "") != "") _ = RunConvoyTest(Arg("convoytest", ""), Arg("spotted", "") != "");
 		string sbTest = Arg("squadbasetest", "");
 		if (sbTest != "") _ = RunSquadBaseTest(sbTest);
@@ -1188,7 +1189,7 @@ public partial class Main : Node3D
 		// The nearest sample with water at least ~10 m across (wet 4 samples each way). --near=x,z: near there instead.
 		var start = _walker.GlobalPosition;
 		if ((OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--near="))?.Split("=", 2)[1] ?? "").Split(',') is { Length: 2 } nearArg && float.TryParse(nearArg[0], System.Globalization.CultureInfo.InvariantCulture, out float nx)
-		    && float.TryParse(nearArg[1], System.Globalization.CultureInfo.InvariantCulture, out float nz)) start = new Vector3(nx, 0, nz);
+			&& float.TryParse(nearArg[1], System.Globalization.CultureInfo.InvariantCulture, out float nz)) start = new Vector3(nx, 0, nz);
 		Vector3? found = null;
 		for (int r = 10; r < 1500 && found == null; r += 6)
 			for (int k = 0; k < 64 && found == null; k++)
@@ -1679,6 +1680,45 @@ public partial class Main : Node3D
 	/// <summary>Vehicles phase 2: shooting a jeep (tyre, engine, fire), your squad riding along, an enemy jeep patrol
 	/// that drives the road and stops and gets out when it hears a shot.</summary>
 	/// <summary>The talk log: lines said nearby land on the HUD and fade; far away ones don't; Y opens the history.</summary>
+	/// <summary>The painted interface (assets/ui): every screen once, for a look.</summary>
+	private async Task RunUiTest(string dir)
+	{
+		Directory.CreateDirectory(dir);
+		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		async Task Shot(string name)
+		{
+			await Frames(4);
+			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+			GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+		}
+		_walker.Invulnerable = true;
+		_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Drizzle);
+		_time.Frozen = true; _time.Hour = 16.5f;
+		for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+		await Shot("1_briefing");
+		var at = _walker.GlobalPosition + new Vector3(30, 0, 0); at.Y = _world.HeightAt(at.X, at.Z);
+		for (int k = 0; k < 20 && DeadRecon.Base.HomeBase.Saved == null; k++) DeadRecon.Base.HomeBase.Establish(at + new Vector3(k * 15, 0, 0), 0, _world);
+		var faces = DeadRecon.AI.SoldierBody.Catalogue();
+		foreach (var n in new[] { "Sergeant Okafor", "Private Santos" }) DeadRecon.Base.HomeBase.AddSoldier(n, faces[Math.Abs(n.GetHashCode()) % faces.Count]);
+		_squadNode!.OnOperation = true; _squadNode.Muster();
+		DeadRecon.Base.Chatter.Add("HQ", "All stations: rain moving in from the west. Keep your powder dry.");
+		DeadRecon.Base.Chatter.Add("Echo Two", "Anyone seen my other boot?");
+		DeadRecon.UI.TalkLog.Heard("Soldier", "Twelve hours. In the rain. Again.", DeadRecon.UI.TalkLog.Who.Enemy, _walker.GlobalPosition);
+		DeadRecon.UI.TalkLog.Heard("Sergeant Okafor", "Two of them by the hut. I've got the left one.", DeadRecon.UI.TalkLog.Who.Squad, _walker.GlobalPosition);
+		await Frames(20);
+		await Shot("2_hud");
+		DeadRecon.UI.TalkLog.Open = true; await Shot("3_talk_history"); DeadRecon.UI.TalkLog.Open = false;
+		DeadRecon.UI.Hud.ShowDialog("Headman Lam, headman of Vitao  ·  Wary", "Soldier. We don't want trouble. Do you want something?", new[] { "1  News", "2  Help", "3  Work", "4  Goodbye" });
+		await Shot("4_dialog");
+		DeadRecon.UI.Hud.CloseDialog();
+		var radio = DeadRecon.Base.RadioScreen.Current!;
+		for (int page = 0; page < 4; page++) { radio.Open(page); await Shot($"5_radio_page{page + 1}"); }
+		radio.Close();
+		_menu.Show(); await Shot("6_pause");
+		_menu.Close();
+		GetTree().Quit();
+	}
+
 	private static int _convoyStage;
 
 	/// <summary>The Colonel's convoy: escort jeep + staff car (+ a rear jeep if spotted) drive to the ambush, keep their

@@ -107,8 +107,9 @@ public static class UiStyle
     {
         Text(c, at, label, 13, Dim);
         var b = new Rect2(at + new Vector2(110, -10), new Vector2(width - 200, 8));
-        c.DrawRect(b, Faint);
-        c.DrawRect(new Rect2(b.Position, new Vector2(b.Size.X * Mathf.Clamp(value, 0, 1), b.Size.Y)), col);
+        var fill = new Rect2(b.Position, new Vector2(b.Size.X * Mathf.Clamp(value, 0, 1), b.Size.Y));
+        if (!UiArt.Frame(c, "frames/bar_track", b)) c.DrawRect(b, Faint);
+        if (!UiArt.Frame(c, "frames/bar_fill", fill, col)) c.DrawRect(fill, col);
         Text(c, at + new Vector2(width - 80, 0), note, 13, Ink, HorizontalAlignment.Right, 80);
     }
 }

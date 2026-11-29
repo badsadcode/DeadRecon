@@ -59,9 +59,12 @@ public partial class Hud : Control
         ProcessMode = ProcessModeEnum.Always;   // keeps redrawing under the kit screen (the game is paused there)
         MouseFilter = MouseFilterEnum.Ignore;
         _font = UiStyle.Font;
+        UiArt.SetCursors();
         Player.Hurt += (_, from) => _hurts.Add((Bearing(from - Player.GlobalPosition), 0));
         Rifle.HitConfirmed += kill => { _hitMarker = 0; _hitKill = kill; };
     }
+
+    public override void _ExitTree() => UiArt.ClearCursors();
 
     public override void _Process(double delta)
     {
@@ -119,7 +122,8 @@ public partial class Hud : Control
             float limit = Math.Max(150, size.Y * .2f), need = 0;
             for (int i = all.Count - 1; i >= 0 && need < bottom - limit; i--) need += WrapText($"{all[i].Speaker}: {all[i].Line}", Fs, W - 50).Count * Lh;
             float top = Math.Max(limit, bottom - Math.Max(need, Lh));
-            DrawRect(new Rect2(x - 12, top - 34, W + 24, bottom - top + 58), new Color(0, 0, 0, .55f));
+            if (!UiArt.Frame(this, "frames/panel_hud", new Rect2(x - 12, top - 34, W + 24, bottom - top + 58), new Color(1, 1, 1, .92f)))
+                DrawRect(new Rect2(x - 12, top - 34, W + 24, bottom - top + 58), new Color(0, 0, 0, .55f));
             Text(new Vector2(x, top - 12), "WHAT YOU OVERHEARD", 13, Amber);
             Text(new Vector2(x, bottom + 18), "Y / ESC   close", 12, Dim);
             float y = bottom;
@@ -206,8 +210,11 @@ public partial class Hud : Control
                 float w = Math.Min(760, view.X - 60), x = (view.X - w) / 2, y = view.Y * .58f;
                 float bodyH = _font.GetMultilineStringSize(_dialogBody, HorizontalAlignment.Left, w - 40, 17).Y;
                 float h = 84 + bodyH + _dialogOptions.Length * 24;
-                DrawRect(new Rect2(x, y, w, h), new Color(0, 0, 0, .62f));
-                DrawRect(new Rect2(x, y, w, 2), new Color(Amber, .8f));
+                if (!UiArt.Frame(this, "frames/panel_canvas_accent", new Rect2(x, y, w, h), new Color(1, 1, 1, .95f)))
+                {
+                    DrawRect(new Rect2(x, y, w, h), new Color(0, 0, 0, .62f));
+                    DrawRect(new Rect2(x, y, w, 2), new Color(Amber, .8f));
+                }
                 Text(new Vector2(x + 20, y + 28), _dialogTitle, 16, Amber);
                 DrawMultilineString(_font, new Vector2(x + 20, y + 56), _dialogBody, HorizontalAlignment.Left, w - 40, 17, -1, Ink);
                 for (int i = 0; i < _dialogOptions.Length; i++)
@@ -245,12 +252,36 @@ public partial class Hud : Control
         for (int s = 0; s < Segments; s++)
         {
             var seg = new Rect2(hp + new Vector2(s * 25, 0), new Vector2(22, 9));
-            DrawRect(seg, new Color(0, 0, 0, .45f));
             float fill = Math.Clamp(frac * Segments - s, 0, 1);
-            if (fill > 0) DrawRect(new Rect2(seg.Position, new Vector2(22 * fill, 9)), frac > .35f ? Ink : Danger);
+            var segCol = frac > .35f ? Ink : Danger;
+            if (UiArt.Tex("frames/health_seg_empty") is { } empty && UiArt.Tex("frames/health_seg_full") is { } full)
+            {
+                DrawTextureRect(empty, seg, false);
+                if (fill > 0)
+                {
+                    var src = new Rect2(Vector2.Zero, new Vector2(full.GetWidth() * fill, full.GetHeight()));
+                    DrawTextureRectRegion(full, new Rect2(seg.Position, new Vector2(22 * fill, 9)), src, segCol);
+                }
+                continue;
+            }
+            DrawRect(seg, new Color(0, 0, 0, .45f));
+            if (fill > 0) DrawRect(new Rect2(seg.Position, new Vector2(22 * fill, 9)), segCol);
         }
         string stance = Player.Flying ? "flying" : Player.Crouching ? "crouched" : Player.Running ? "running" : "standing";
-        Text(hp + new Vector2(0, -12), $"{stance.ToUpper()}   ·   {Weather.Describe().ToUpper()}   ·   {TimeOfDay.Current?.Clock}", 14, Dim);
+        if (UiArt.Hud("stance_standing") != null)
+        {
+            var at = hp + new Vector2(0, -17);
+            void Part(Texture2D? icon, string word)
+            {
+                if (icon != null) { DrawTextureRect(icon, new Rect2(at - new Vector2(0, 8), new Vector2(16, 16)), false, Dim); at.X += 21; }
+                Text(at + new Vector2(0, 5), word, 14, Dim);
+                at.X += _font.GetStringSize(word, HorizontalAlignment.Left, -1, 14).X + 18;
+            }
+            Part(UiArt.Hud(Player.Crouching ? "stance_crouched" : Player.Running ? "stance_running" : "stance_standing"), stance.ToUpper());
+            Part(UiArt.Weather(Weather.Target, Weather.Wetness > .3f), Weather.Describe().ToUpper());
+            Part(UiArt.TimeOfDay(TimeOfDay.Current?.Hour ?? 12), TimeOfDay.Current?.Clock ?? "");
+        }
+        else Text(hp + new Vector2(0, -12), $"{stance.ToUpper()}   ·   {Weather.Describe().ToUpper()}   ·   {TimeOfDay.Current?.Clock}", 14, Dim);
         if (DeadRecon.People.Squad.Current is { Team.Count: > 0 } squad)
         {
             int row = 0;
@@ -259,7 +290,10 @@ public partial class Hud : Control
                 var y = hp + new Vector2(0, -40 - row * 20);
                 string state = c.Dead ? "KIA" : c.Down ? "DOWN" : c.Orders switch { DeadRecon.People.Comrade.Order.Hold => "holding", DeadRecon.People.Comrade.Order.Move => "moving", _ => "following" };
                 var col = c.Dead ? new Color(Ink, .3f) : c.Down ? Danger : picked ? Amber : new Color(.7f, .95f, .7f, .85f);
-                Text(y, $"{key}  {c.Person}   {state}{(c.FireAtWill && !c.Dead ? "  ·  weapons free" : "")}", 13, col);
+                var orderIcon = UiArt.Hud(c.Dead ? "squad_kia" : c.Down ? "squad_down" : c.Orders switch { DeadRecon.People.Comrade.Order.Hold => "order_hold", DeadRecon.People.Comrade.Order.Move => "order_move", _ => "order_follow" });
+                float ox = 0;
+                if (orderIcon != null) { DrawTextureRect(orderIcon, new Rect2(y + new Vector2(0, -12), new Vector2(14, 14)), false, col); ox = 20; }
+                Text(y + new Vector2(ox, 0), $"{key}  {c.Person}   {state}{(c.FireAtWill && !c.Dead ? "  ·  weapons free" : "")}", 13, col);
                 row++;
             }
             if (squad.Picking) Text(hp + new Vector2(0, -40 - row * 20 - 4), "1 follow   2 hold   3 go there   4 weapons free / hold fire", 13, Amber);

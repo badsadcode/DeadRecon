@@ -319,7 +319,8 @@ public partial class KitScreen : Control
     {
         if (!IsOpen) return;
         var view = GetViewportRect().Size;
-        DrawRect(new Rect2(Vector2.Zero, view), new Color(.02f, .03f, .02f, .82f));
+        if (!UiArt.Tile(this, "frames/screen_backdrop", new Rect2(Vector2.Zero, view), new Color(1, 1, 1, .94f)))
+            DrawRect(new Rect2(Vector2.Zero, view), new Color(.02f, .03f, .02f, .82f));
         DrawSetTransform(_offset, 0, Vector2.One * _scale);
         _buttons.Clear();
 
@@ -330,12 +331,13 @@ public partial class KitScreen : Control
         if (_map != null) Tab(new Rect2(510, 50, 140, 38), "3   MAP", 2);
 
         var hp = new Rect2(1180, 60, 340, 10);
-        DrawRect(hp, UiStyle.Faint);
         float frac = Player.Health / Walker.MaxHealth;
-        DrawRect(new Rect2(hp.Position, new Vector2(hp.Size.X * frac, hp.Size.Y)), frac > .35f ? UiStyle.Ink : UiStyle.Danger);
+        if (!UiArt.Frame(this, "frames/bar_track", hp)) DrawRect(hp, UiStyle.Faint);
+        var hpFill = new Rect2(hp.Position, new Vector2(hp.Size.X * frac, hp.Size.Y));
+        if (!UiArt.Frame(this, "frames/bar_fill", hpFill, frac > .35f ? UiStyle.Ink : UiStyle.Danger)) DrawRect(hpFill, frac > .35f ? UiStyle.Ink : UiStyle.Danger);
         UiStyle.Text(this, new Vector2(1180, 92), $"HEALTH {Player.Health:0}{(Kit.Healing ? "   healing..." : "")}", 13, UiStyle.Dim);
         UiStyle.Text(this, new Vector2(1180, 92), $"{Kit.Kg:0.0} KG CARRIED", 13, UiStyle.Dim, HorizontalAlignment.Right, 340);
-        DrawLine(new Vector2(70, 108), new Vector2(1530, 108), UiStyle.Faint, 1);
+        if (!UiArt.Frame(this, "frames/divider", new Rect2(70, 106, 1460, 4))) DrawLine(new Vector2(70, 108), new Vector2(1530, 108), UiStyle.Faint, 1);
 
         if (_page == 0) DrawBackpack(); else if (_page == 1) DrawRifle();
 
@@ -352,8 +354,11 @@ public partial class KitScreen : Control
     private void Tab(Rect2 r, string label, int page)
     {
         bool on = _page == page, hover = r.HasPoint(_mouse);
-        DrawRect(r, on ? new Color(UiStyle.Olive, .55f) : hover ? UiStyle.Faint : new Color(0, 0, 0, 0));
-        if (on) DrawRect(new Rect2(r.Position + new Vector2(0, r.Size.Y - 3), new Vector2(r.Size.X, 3)), UiStyle.Amber);
+        if (!UiArt.Frame(this, on ? "frames/tab_selected" : hover ? "frames/tab_hover" : "frames/tab_normal", r))
+        {
+            DrawRect(r, on ? new Color(UiStyle.Olive, .55f) : hover ? UiStyle.Faint : new Color(0, 0, 0, 0));
+            if (on) DrawRect(new Rect2(r.Position + new Vector2(0, r.Size.Y - 3), new Vector2(r.Size.X, 3)), UiStyle.Amber);
+        }
         UiStyle.Text(this, r.Position + new Vector2(0, 25), label, 16, on ? UiStyle.Ink : UiStyle.Dim, HorizontalAlignment.Center, r.Size.X, bold: on);
         _buttons.Add((r, () => _page = page, label));
     }
@@ -361,8 +366,12 @@ public partial class KitScreen : Control
     private bool Button(Rect2 r, string label, Action act, bool enabled = true, bool primary = false)
     {
         bool hover = enabled && r.HasPoint(_mouse);
-        DrawRect(r, !enabled ? new Color(1, 1, 1, .04f) : primary ? new Color(UiStyle.Olive, hover ? .9f : .65f) : hover ? new Color(1, 1, 1, .16f) : new Color(1, 1, 1, .08f));
-        DrawRect(r, new Color(1, 1, 1, enabled ? .25f : .08f), false, 1);
+        string art = "frames/button_" + (primary ? "primary_" : "") + (!enabled ? "disabled" : hover && Input.IsMouseButtonPressed(MouseButton.Left) ? "pressed" : hover ? "hover" : "normal");
+        if (!UiArt.Frame(this, art, r))
+        {
+            DrawRect(r, !enabled ? new Color(1, 1, 1, .04f) : primary ? new Color(UiStyle.Olive, hover ? .9f : .65f) : hover ? new Color(1, 1, 1, .16f) : new Color(1, 1, 1, .08f));
+            DrawRect(r, new Color(1, 1, 1, enabled ? .25f : .08f), false, 1);
+        }
         UiStyle.Text(this, r.Position + new Vector2(0, r.Size.Y / 2 + 6), label, 15, enabled ? UiStyle.Ink : UiStyle.Faint, HorizontalAlignment.Center, r.Size.X, bold: primary);
         if (enabled) _buttons.Add((r, act, label));
         return hover;
@@ -382,7 +391,8 @@ public partial class KitScreen : Control
         {
             var at = t.Grid == Kit.Vest ? VestAt : PackAt;
             int w = _dragRot ? _drag.Def.H : _drag.Def.W, h = _dragRot ? _drag.Def.W : _drag.Def.H;
-            DrawRect(new Rect2(at + new Vector2(t.X, t.Y) * CellPx, new Vector2(w, h) * CellPx), new Color(t.Fits ? UiStyle.Good : UiStyle.Danger, .25f));
+            var drop = new Rect2(at + new Vector2(t.X, t.Y) * CellPx, new Vector2(w, h) * CellPx);
+            if (!UiArt.Frame(this, t.Fits ? "kit/drop_ok" : "kit/drop_blocked", drop)) DrawRect(drop, new Color(t.Fits ? UiStyle.Good : UiStyle.Danger, .25f));
         }
         if (_drag != null)
         {
@@ -399,9 +409,11 @@ public partial class KitScreen : Control
             for (int x = 0; x < g.W; x++)
             {
                 var r = new Rect2(at + new Vector2(x, y) * CellPx + Vector2.One, new Vector2(CellPx - 2, CellPx - 2));
-                DrawRect(r, UiStyle.Cell);
+                if (UiArt.Tex("kit/cell") is { } cell) DrawTextureRect(cell, new Rect2(at + new Vector2(x, y) * CellPx, new Vector2(CellPx, CellPx)), false);
+                else DrawRect(r, UiStyle.Cell);
             }
-        DrawRect(new Rect2(at - Vector2.One * 3, new Vector2(g.W, g.H) * CellPx + Vector2.One * 6), UiStyle.Faint, false, 1);
+        var frame = new Rect2(at - Vector2.One * 8, new Vector2(g.W, g.H) * CellPx + Vector2.One * 16);
+        if (!UiArt.Frame(this, "kit/grid_frame", frame)) DrawRect(new Rect2(at - Vector2.One * 3, new Vector2(g.W, g.H) * CellPx + Vector2.One * 6), UiStyle.Faint, false, 1);
         foreach (var item in g.Items)
         {
             if (item == _drag) continue;
@@ -414,10 +426,14 @@ public partial class KitScreen : Control
         var inner = r.Grow(-3);
         var tint = UiStyle.KindColour(item.Def.Kind);
         bool hot = item == _hover || item == _selected;
-        DrawRect(inner, new Color(tint, (hot ? .95f : .75f) * alpha));
-        DrawRect(inner, new Color(1, 1, 1, hot ? .45f : .14f), false, 1);
-        var icon = IconBaker.Current?.Get($"item:{item.Def.Id}");
-        var pad = inner.Grow(-5);
+        if (!UiArt.Frame(this, "kit/item_back", inner, new Color(tint * (hot ? 1.25f : 1f), alpha)))
+            DrawRect(inner, new Color(tint, (hot ? .95f : .75f) * alpha));
+        if (!UiArt.Frame(this, hot ? "kit/item_outline_hot" : "kit/item_outline_normal", inner, new Color(1, 1, 1, alpha)))
+            DrawRect(inner, new Color(1, 1, 1, hot ? .45f : .14f), false, 1);
+        // The painted icon (made to fit the cells); else a render of its model; else a flat drawing.
+        var painted = UiArt.Item(item.Def.Id);
+        var icon = painted ?? IconBaker.Current?.Get($"item:{item.Def.Id}");
+        var pad = painted != null ? inner.Grow(-1) : inner.Grow(-5);
         if (icon != null)
         {
             // Fit the picture (drawn lengthways along the item's long side).
@@ -455,8 +471,11 @@ public partial class KitScreen : Control
     private void DrawDetails(Item? item)
     {
         var at = DetailAt;
-        DrawRect(new Rect2(at, new Vector2(880, 640)), UiStyle.Panel);
-        DrawRect(new Rect2(at, new Vector2(880, 2)), new Color(UiStyle.Amber, .6f));
+        if (!UiArt.Frame(this, "frames/panel_canvas_accent", new Rect2(at, new Vector2(880, 640))))
+        {
+            DrawRect(new Rect2(at, new Vector2(880, 640)), UiStyle.Panel);
+            DrawRect(new Rect2(at, new Vector2(880, 2)), new Color(UiStyle.Amber, .6f));
+        }
         if (item == null)
         {
             UiStyle.Text(this, at + new Vector2(30, 50), "Point at something to see what it is.", 17, UiStyle.Dim);
@@ -464,8 +483,8 @@ public partial class KitScreen : Control
             return;
         }
         var pic = new Rect2(at + new Vector2(30, 30), new Vector2(380, 220));
-        DrawRect(pic, new Color(1, 1, 1, .04f));
-        if (IconBaker.Current?.Get($"item:{item.Def.Id}") is { } icon) DrawIcon(icon, pic.Grow(-14), false, 1);
+        if (!UiArt.Frame(this, "kit/picture_box", pic)) DrawRect(pic, new Color(1, 1, 1, .04f));
+        if ((UiArt.Item(item.Def.Id) ?? IconBaker.Current?.Get($"item:{item.Def.Id}")) is { } icon) DrawIcon(icon, pic.Grow(-24), false, 1);
         else UiStyle.FlatIcon(this, item.Def.Id, pic.Grow(-30));
         var tx = at + new Vector2(440, 60);
         UiStyle.Text(this, tx, item.Name, 26, UiStyle.Ink, bold: true);
@@ -516,8 +535,11 @@ public partial class KitScreen : Control
 
     private void DrawRifle()
     {
-        DrawRect(new Rect2(60, 130, 860, 560), new Color(1, 1, 1, .03f));
-        DrawRect(new Rect2(60, 130, 860, 560), UiStyle.Faint, false, 1);
+        if (!UiArt.Frame(this, "kit/picture_box", new Rect2(60, 130, 860, 560)))
+        {
+            DrawRect(new Rect2(60, 130, 860, 560), new Color(1, 1, 1, .03f));
+            DrawRect(new Rect2(60, 130, 860, 560), UiStyle.Faint, false, 1);
+        }
         UiStyle.Text(this, new Vector2(80, 160), "BADGUN  ·  VIETNAM-PATTERN RIFLE", 14, UiStyle.Dim);
 
         float x = 960, y = 150;
@@ -531,9 +553,12 @@ public partial class KitScreen : Control
                 bool current = Kit.Loadout.In(slot) == id;
                 var r = new Rect2(cx, y, 140, 74);
                 bool hover = r.HasPoint(_mouse);
-                DrawRect(r, current ? new Color(UiStyle.Olive, .7f) : hover ? new Color(1, 1, 1, .14f) : new Color(1, 1, 1, .06f));
-                DrawRect(r, current ? UiStyle.Amber : new Color(1, 1, 1, .2f), false, current ? 2 : 1);
-                if (id != null && IconBaker.Current?.Get($"item:{id}") is { } icon) DrawIcon(icon, new Rect2(r.Position + new Vector2(8, 4), new Vector2(124, 44)), false, 1);
+                if (!UiArt.Frame(this, current ? "kit/choice_card_current" : hover ? "kit/choice_card_hover" : "kit/choice_card_normal", r))
+                {
+                    DrawRect(r, current ? new Color(UiStyle.Olive, .7f) : hover ? new Color(1, 1, 1, .14f) : new Color(1, 1, 1, .06f));
+                    DrawRect(r, current ? UiStyle.Amber : new Color(1, 1, 1, .2f), false, current ? 2 : 1);
+                }
+                if (id != null && (UiArt.Item(id) ?? IconBaker.Current?.Get($"item:{id}")) is { } icon) DrawIcon(icon, new Rect2(r.Position + new Vector2(10, 6), new Vector2(120, 42)), false, 1);
                 else UiStyle.Text(this, r.Position + new Vector2(0, 32), "—", 20, UiStyle.Dim, HorizontalAlignment.Center, r.Size.X);
                 UiStyle.Text(this, r.Position + new Vector2(0, 66), label, 12, current ? UiStyle.Ink : UiStyle.Dim, HorizontalAlignment.Center, r.Size.X);
                 if (!current) _buttons.Add((r, act, label));
@@ -552,7 +577,8 @@ public partial class KitScreen : Control
             bool current = Kit.Loadout.Paint == id;
             DrawRect(r, colour ?? new Color(.29f, .31f, .2f));
             if (id == "wood") DrawRect(new Rect2(r.Position + new Vector2(27, 0), new Vector2(27, 34)), new Color(.2f, .2f, .2f));
-            DrawRect(r, current ? UiStyle.Amber : new Color(1, 1, 1, .25f), false, current ? 3 : 1);
+            if (!UiArt.Frame(this, current ? "kit/swatch_frame_current" : "kit/swatch_frame_normal", r.Grow(2)))
+                DrawRect(r, current ? UiStyle.Amber : new Color(1, 1, 1, .25f), false, current ? 3 : 1);
             if (r.HasPoint(_mouse)) UiStyle.Text(this, new Vector2(x, y + 56), name, 13, UiStyle.Ink);
             if (!current) _buttons.Add((r, () => Kit.Paint(id), name));
             px += 62;

@@ -120,8 +120,12 @@ public partial class RadioScreen : Control
     private void Button(Rect2 r, string label, Action act, bool enabled = true, bool primary = false)
     {
         bool hover = enabled && r.HasPoint(_mouse);
-        DrawRect(r, !enabled ? new Color(1, 1, 1, .04f) : primary ? new Color(UiStyle.Olive, hover ? .95f : .7f) : hover ? new Color(1, 1, 1, .16f) : new Color(1, 1, 1, .08f));
-        DrawRect(r, new Color(1, 1, 1, enabled ? .25f : .08f), false, 1);
+        string art = "frames/button_" + (primary ? "primary_" : "") + (!enabled ? "disabled" : hover && Input.IsMouseButtonPressed(MouseButton.Left) ? "pressed" : hover ? "hover" : "normal");
+        if (!UiArt.Frame(this, art, r))
+        {
+            DrawRect(r, !enabled ? new Color(1, 1, 1, .04f) : primary ? new Color(UiStyle.Olive, hover ? .95f : .7f) : hover ? new Color(1, 1, 1, .16f) : new Color(1, 1, 1, .08f));
+            DrawRect(r, new Color(1, 1, 1, enabled ? .25f : .08f), false, 1);
+        }
         UiStyle.Text(this, r.Position + new Vector2(0, r.Size.Y / 2 + 6), label, 15, enabled ? UiStyle.Ink : UiStyle.Faint, HorizontalAlignment.Center, r.Size.X, bold: primary);
         if (enabled) _buttons.Add((r, act));
     }
@@ -130,23 +134,28 @@ public partial class RadioScreen : Control
     {
         if (!IsOpen) return;
         _buttons.Clear();
-        DrawRect(new Rect2(Vector2.Zero, GetViewportRect().Size), new Color(.02f, .03f, .02f, .84f));
+        if (!UiArt.Tile(this, "frames/screen_backdrop", new Rect2(Vector2.Zero, GetViewportRect().Size), new Color(1, 1, 1, .94f)))
+            DrawRect(new Rect2(Vector2.Zero, GetViewportRect().Size), new Color(.02f, .03f, .02f, .84f));
         DrawSetTransform(_offset, 0, Vector2.One * _scale);
+        UiArt.Frame(this, "frames/radio_header", new Rect2(40, 28, 1520, 92));
         UiStyle.Text(this, new Vector2(70, 78), "FIELD RADIO", 34, UiStyle.Ink, bold: true);
         string[] tabs = { "1   OPERATIONS", "2   BUILD", "3   RADIO LOG", "4   SOLDIERS" };
         for (int i = 0; i < 4; i++)
         {
             var r = new Rect2(330 + i * 200, 50, 190, 38);
             bool on = _page == i;
-            DrawRect(r, on ? new Color(UiStyle.Olive, .55f) : r.HasPoint(_mouse) ? UiStyle.Faint : new Color(0, 0, 0, 0));
-            if (on) DrawRect(new Rect2(r.Position + new Vector2(0, 35), new Vector2(r.Size.X, 3)), UiStyle.Amber);
+            if (!UiArt.Frame(this, on ? "frames/tab_selected" : r.HasPoint(_mouse) ? "frames/tab_hover" : "frames/tab_normal", r))
+            {
+                DrawRect(r, on ? new Color(UiStyle.Olive, .55f) : r.HasPoint(_mouse) ? UiStyle.Faint : new Color(0, 0, 0, 0));
+                if (on) DrawRect(new Rect2(r.Position + new Vector2(0, 35), new Vector2(r.Size.X, 3)), UiStyle.Amber);
+            }
             UiStyle.Text(this, r.Position + new Vector2(0, 25), tabs[i], 16, on ? UiStyle.Ink : UiStyle.Dim, HorizontalAlignment.Center, r.Size.X, bold: on);
             int page = i;
             _buttons.Add((r, () => _page = page));
         }
         int supplies = Structures.Supplies();
         UiStyle.Text(this, new Vector2(930, 78), $"BUILDING SUPPLIES: {supplies}   ·   OPERATIONS DONE: {HomeBase.Saved?.Operations ?? 0}", 14, UiStyle.Dim, HorizontalAlignment.Right, 600);
-        DrawLine(new Vector2(70, 108), new Vector2(1530, 108), UiStyle.Faint, 1);
+        if (!UiArt.Frame(this, "frames/divider", new Rect2(70, 124, 1460, 4))) DrawLine(new Vector2(70, 108), new Vector2(1530, 108), UiStyle.Faint, 1);
         if (_page == 0) DrawOperations(); else if (_page == 1) DrawBuild(supplies); else if (_page == 2) DrawLog(); else DrawSoldiers();
         if (_messageAge < 3.5f) UiStyle.Text(this, new Vector2(0, 820), _message, 17, new Color(UiStyle.Amber, Math.Clamp(3.5f - _messageAge, 0, 1)), HorizontalAlignment.Center, RefW);
         UiStyle.Text(this, new Vector2(70, 868), "Click to choose  ·  1-4: pages  ·  Tab or Esc: close", 13, UiStyle.Dim);
@@ -162,21 +171,28 @@ public partial class RadioScreen : Control
         foreach (var (kind, seed) in Offers())
         {
             var r = new Rect2(70 + i * 490, 190, 460, 560);
-            DrawRect(r, UiStyle.Panel);
-            DrawRect(new Rect2(r.Position, new Vector2(r.Size.X, 3)), new Color(UiStyle.Amber, .7f));
-            UiStyle.Text(this, r.Position + new Vector2(24, 48), Mission.NameFor(seed).ToUpper(), 20, UiStyle.Ink, bold: true);
+            // Typed orders on a paper card when the art is there (dark ink on khaki); else the old dark panel.
+            bool paper = UiArt.Frame(this, "frames/op_card", r);
+            if (!paper)
+            {
+                DrawRect(r, UiStyle.Panel);
+                DrawRect(new Rect2(r.Position, new Vector2(r.Size.X, 3)), new Color(UiStyle.Amber, .7f));
+            }
+            Color ink = paper ? new Color(.13f, .11f, .07f) : UiStyle.Ink, dim = paper ? new Color(.13f, .11f, .07f, .72f) : UiStyle.Dim, amber = paper ? new Color(.55f, .24f, .08f) : UiStyle.Amber;
+            UiArt.Icon(this, UiArt.Op(kind), new Rect2(r.Position + new Vector2(r.Size.X - 84, 22), new Vector2(56, 56)), paper ? new Color(.13f, .11f, .07f, .85f) : UiStyle.Ink);
+            UiStyle.Text(this, r.Position + new Vector2(24, 48), Mission.NameFor(seed).ToUpper(), 20, ink, bold: true);
             var ch = DeadRecon.Missions.Chains.OfferFor(seed) is { } co ? (DeadRecon.Missions.Chains.Get(co.Id), co.Part) : (null, 0);
-            UiStyle.Text(this, r.Position + new Vector2(24, 78), ch.Item1 is { } cc ? $"{cc.Name.ToUpper()}  ·  PART {ch.Item2 + 1} OF {cc.Parts.Length}  ·  {Mission.Describe(kind).ToUpper()}" : Mission.Describe(kind).ToUpper(), 14, UiStyle.Amber, bold: true);
+            UiStyle.Text(this, r.Position + new Vector2(24, 78), ch.Item1 is { } cc ? $"{cc.Name.ToUpper()}  ·  PART {ch.Item2 + 1} OF {cc.Parts.Length}  ·  {Mission.Describe(kind).ToUpper()}" : Mission.Describe(kind).ToUpper(), 14, amber, bold: true);
             string blurb = ch.Item1 is { } c2 ? c2.Parts[ch.Item2].Radio + (ch.Item2 == c2.Parts.Length - 1 ? $"  (Finishing it pays {c2.FinalPay} more.)" : "") : Mission.Info[kind].Blurb;
-            DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 120), blurb, HorizontalAlignment.Left, r.Size.X - 48, 16, -1, UiStyle.Ink);
+            DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 120), blurb, HorizontalAlignment.Left, r.Size.X - 48, 16, -1, ink);
             float hour = Mission.TwistsFor(kind, seed).Hour;
-            UiStyle.Text(this, r.Position + new Vector2(24, 300), $"SETS OFF   {(int)hour:00}:{(int)(hour % 1 * 60):00}  ({TimeOfDay.Describe(hour)})", 14, UiStyle.Dim);
-            UiStyle.Text(this, r.Position + new Vector2(24, 326), $"WHERE      {Mission.Info[kind].Where}", 14, UiStyle.Dim);
-            UiStyle.Text(this, r.Position + new Vector2(24, 352), $"PAY        {Mission.Reward(kind)} building supplies", 14, UiStyle.Dim);
+            UiStyle.Text(this, r.Position + new Vector2(24, 300), $"SETS OFF   {(int)hour:00}:{(int)(hour % 1 * 60):00}  ({TimeOfDay.Describe(hour)})", 14, dim);
+            UiStyle.Text(this, r.Position + new Vector2(24, 326), $"WHERE      {Mission.Info[kind].Where}", 14, dim);
+            UiStyle.Text(this, r.Position + new Vector2(24, 352), $"PAY        {Mission.Reward(kind)} building supplies", 14, dim);
             var tw = Mission.TwistsFor(kind, seed);
-            DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 384), "EXPECT     " + string.Join(", ", tw.Lines()), HorizontalAlignment.Left, r.Size.X - 48, 14, -1, UiStyle.Dim);
+            DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 384), "EXPECT     " + string.Join(", ", tw.Lines()), HorizontalAlignment.Left, r.Size.X - 48, 14, -1, dim);
             if (tw.Bonuses.Count > 0)
-                DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 430), "BONUS      " + string.Join("; ", tw.Bonuses.Select(b => $"{Mission.Describe(b)} (+{Mission.BonusPay(b)})")), HorizontalAlignment.Left, r.Size.X - 48, 14, -1, UiStyle.Amber);
+                DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 430), "BONUS      " + string.Join("; ", tw.Bonuses.Select(b => $"{Mission.Describe(b)} (+{Mission.BonusPay(b)})")), HorizontalAlignment.Left, r.Size.X - 48, 14, -1, amber);
             var (k2, s2) = (kind, seed);
             Button(new Rect2(r.Position + new Vector2(24, r.Size.Y - 70), new Vector2(r.Size.X - 48, 46)), "TAKE THIS ONE", () => { Close(); StartOperation(k2, s2); }, primary: true);
             i++;
@@ -191,9 +207,10 @@ public partial class RadioScreen : Control
         foreach (var b in Structures.Catalogue.Values)
         {
             var r = new Rect2(70 + (i % 2) * 735, 185 + (i / 2) * 120, 715, 104);
-            DrawRect(r, UiStyle.Panel);
-            UiStyle.Text(this, r.Position + new Vector2(20, 36), b.Name.ToUpper(), 18, UiStyle.Ink, bold: true);
-            DrawMultilineString(UiStyle.Font, r.Position + new Vector2(20, 60), b.What, HorizontalAlignment.Left, 470, 14, -1, UiStyle.Dim);
+            if (!UiArt.Frame(this, "frames/panel_canvas", r)) DrawRect(r, UiStyle.Panel);
+            float tx = UiArt.Icon(this, UiArt.Build(b.Id), new Rect2(r.Position + new Vector2(16, 14), new Vector2(114, 76))) ? 140 : 20;
+            UiStyle.Text(this, r.Position + new Vector2(tx, 36), b.Name.ToUpper(), 18, UiStyle.Ink, bold: true);
+            DrawMultilineString(UiStyle.Font, r.Position + new Vector2(tx, 60), b.What, HorizontalAlignment.Left, 490 - tx, 14, -1, UiStyle.Dim);
             int count = Structures.All.Count(p => p.Id == b.Id);
             UiStyle.Text(this, r.Position + new Vector2(500, 36), $"{b.Cost} supplies{(count > 0 ? $"  ·  {count} at camp" : "")}", 14, supplies >= b.Cost ? UiStyle.Ink : UiStyle.Dim);
             var bb = b;
@@ -217,7 +234,7 @@ public partial class RadioScreen : Control
         foreach (var s in roster)
         {
             var r = new Rect2(70, 185 + i * 76, 1460, 66);
-            DrawRect(r, s.Squad ? new Color(UiStyle.Olive, .35f) : UiStyle.Panel);
+            if (!UiArt.Frame(this, s.Squad ? "frames/panel_canvas_accent" : "frames/panel_canvas", r)) DrawRect(r, s.Squad ? new Color(UiStyle.Olive, .35f) : UiStyle.Panel);
             UiStyle.Text(this, r.Position + new Vector2(20, 40), s.Name, 18, UiStyle.Ink, bold: true);
             var soldier = s;
             int row = i;
@@ -246,7 +263,7 @@ public partial class RadioScreen : Control
     private void DrawLog()
     {
         var r = new Rect2(70, 140, 1460, 640);
-        DrawRect(r, UiStyle.Panel);
+        if (!UiArt.Frame(this, "frames/panel_canvas", r)) DrawRect(r, UiStyle.Panel);
         if (Chatter.Log.Count == 0) { UiStyle.Text(this, r.Position + new Vector2(24, 44), "Just static so far. Stay near the radio and it'll start talking.", 16, UiStyle.Dim); return; }
         float y = r.Position.Y + 40;
         foreach (var (clock, who, text) in Enumerable.Reverse(Chatter.Log).Take(14))

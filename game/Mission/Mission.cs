@@ -106,7 +106,7 @@ public partial class Mission : Node3D
     private Node3D? _intelProp;
     private CanvasLayer _ui = null!;
     private Label _panel = null!;
-    private ColorRect _panelBack = null!;
+    private Panel _panelBack = null!;
     private int _treesAtStart;
     private string _why = "";
     private Vector3 _desk;
@@ -226,7 +226,7 @@ public partial class Mission : Node3D
         Current = this;
         _ui = new CanvasLayer { Layer = 5 };
         AddChild(_ui);
-        _panelBack = new ColorRect { Color = new Color(.05f, .07f, .05f, .82f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _panelBack = new Panel { Theme = DeadRecon.UI.UiArt.Theme, MouseFilter = Control.MouseFilterEnum.Ignore };
         _panelBack.SetAnchorsPreset(Control.LayoutPreset.Center);
         _panelBack.Size = new Vector2(760, 360);
         _panelBack.Position = -_panelBack.Size / 2;
