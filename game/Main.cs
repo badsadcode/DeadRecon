@@ -3139,6 +3139,13 @@ public partial class Main : Node3D
 		_weapon.ForceAim(true);
 		await Frames(30);
 		await Shot("7_red_dot");
+		// Irons guns with a dot: the front sight post goes, so it doesn't sit in the middle of the window.
+		string was = k.Loadout.Weapon;
+		k.SwapWeapon("smg_3310", 32);
+		await Frames(40);
+		await Shot("7b_smg_red_dot");
+		k.SwapWeapon(was, 20);
+		await Frames(20);
 		_weapon.ForceAim(false);
 		_time.Hour = 22.5f;
 		k.LightOn = true;

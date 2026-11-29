@@ -83,11 +83,18 @@ public partial class Hud : Control
         QueueRedraw();
     }
 
-    /// <summary>Y: open or close the talk history (Esc closes it too).</summary>
+    // The objective line: it shows when it changes, then fades (O keeps it up).
+    private const float GoalShowFor = 8;
+    private string _goalKey = "";
+    private float _goalAge;
+    private bool _goalsPinned;
+
+    /// <summary>Y: open or close the talk history (Esc closes it too). O: keep the objective on screen.</summary>
     public override void _Input(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } k || KitScreen.IsOpen || _dialogOpen) return;
         if (k.PhysicalKeycode == Key.Y) { TalkLog.Open = !TalkLog.Open; GetViewport().SetInputAsHandled(); }
+        else if (k.PhysicalKeycode == Key.O) { _goalsPinned = !_goalsPinned; _goalAge = 0; GetViewport().SetInputAsHandled(); }
         else if (k.PhysicalKeycode == Key.Escape && TalkLog.Open) { TalkLog.Open = false; GetViewport().SetInputAsHandled(); }
     }
 
@@ -237,12 +244,19 @@ public partial class Hud : Control
         if (Player.Dead || KitScreen.IsOpen) return;
 
         DrawCompass(new Vector2(centre.X, 34), 560);
-        // Objective line under the compass.
-        Text(new Vector2(0, 122), Mission.Objective(), 18, Ink, HorizontalAlignment.Center, size.X);
-        if (DeadRecon.People.JobBoard.Current?.Tracked is { Active: true } job)
+        // Objective line under the compass: shown when it changes (a few seconds, then it fades), or all the time
+        // with O. The marker in the world and the map still show where to go.
+        string objective = Mission.Objective();
+        string jobLine = DeadRecon.People.JobBoard.Current?.Tracked is { Active: true } job
+            ? $"JOB: {job.Title}{(job.Marker is { } jm ? $"   {new Vector2(jm.X - Player.GlobalPosition.X, jm.Z - Player.GlobalPosition.Z).Length():0} m" : "")}" : "";
+        string goalKey = (objective.LastIndexOf("   ") is var cut and > 0 ? objective[..cut] : objective) + "|" + (jobLine.LastIndexOf("   ") is var cj and > 0 ? jobLine[..cj] : jobLine);
+        if (goalKey != _goalKey) { _goalKey = goalKey; _goalAge = 0; }
+        _goalAge += (float)GetProcessDeltaTime();
+        float goalAlpha = _goalsPinned ? 1 : Math.Clamp((GoalShowFor - _goalAge) / 1.5f, 0, 1);
+        if (goalAlpha > 0)
         {
-            string where = job.Marker is { } jm ? $"   {new Vector2(jm.X - Player.GlobalPosition.X, jm.Z - Player.GlobalPosition.Z).Length():0} m" : "";
-            Text(new Vector2(0, 146), $"JOB: {job.Title}{where}", 15, JobColour, HorizontalAlignment.Center, size.X);
+            Text(new Vector2(0, 122), objective, 18, new Color(Ink, goalAlpha), HorizontalAlignment.Center, size.X);
+            if (jobLine != "") Text(new Vector2(0, 146), jobLine, 15, new Color(JobColour, goalAlpha), HorizontalAlignment.Center, size.X);
         }
 
         // Health, stance, dressings (bottom left): a segmented bar, a quiet line of status under it.
@@ -305,6 +319,7 @@ public partial class Hud : Control
             Text(hp + new Vector2(0, 30), kit.Venom > 0 ? $"VENOM!  H x{dressings}" : kit.Healing ? "PATCHING UP..." : $"H   DRESSINGS x{dressings}", 13, kit.Venom > 0 ? Danger : kit.Healing ? Amber : dressings == 0 ? new Color(Danger, .8f) : Dim);
             Text(hp + new Vector2(150, 30), "TAB   KIT", 13, Dim);
             Text(hp + new Vector2(240, 30), "Y   TALK", 13, Dim);
+            Text(hp + new Vector2(330, 30), _goalsPinned ? "O   HIDE GOAL" : "O   GOAL", 13, Dim);
         }
 
         // The rifle (bottom right): a picture of it as fitted, rounds, magazines, mode and what's on it.

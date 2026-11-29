@@ -618,9 +618,10 @@ public partial class Mission : Node3D
         grow.AddPoint(new Vector2(1, 1));
         var smoke = new CpuParticles3D
         {
-            Amount = 48, Lifetime = 8, Direction = Vector3.Up, Spread = 10, InitialVelocityMin = 1f, InitialVelocityMax = 1.8f,
-            DampingMin = .15f, DampingMax = .3f,
-            Gravity = new Vector3(.55f, .2f, .25f), ScaleAmountMin = size * .9f, ScaleAmountMax = size * 1.6f, ScaleAmountCurve = grow,
+            Amount = 48, Lifetime = 8, Direction = Vector3.Up, Spread = 8, InitialVelocityMin = 1.3f, InitialVelocityMax = 2f,
+            DampingMin = .08f, DampingMax = .16f,
+            // A breath of wind: a few metres of lean over its life, not a fog bank rolling over the clearing.
+            Gravity = new Vector3(.12f, .3f, .05f), ScaleAmountMin = size * .8f, ScaleAmountMax = size * 1.3f, ScaleAmountCurve = grow,
             Mesh = new QuadMesh { Size = new Vector2(1, 1) },
             MaterialOverride = new StandardMaterial3D
             {
@@ -666,6 +667,8 @@ public partial class Mission : Node3D
     {
         if (Kind == Op.None) { _marker.Visible = false; return; }
         float dt = (float)delta;
+        // The debrief gets out of the way on its own (you may still be in a firefight); Enter still works any time.
+        if (_panelAutoHide > 0 && (_panelAutoHide -= dt) <= 0 && State is Phase.Complete or Phase.Failed && !Player.Dead) _panelBack.Visible = false;
         if (_fireLight != null) _fireLight.LightEnergy = 2f + MathF.Sin((float)Time.GetTicksMsec() * .013f) * .3f + MathF.Sin((float)Time.GetTicksMsec() * .031f) * .2f;
         if (State is Phase.Intel or Phase.Extract) { Elapsed += delta; Reinforce(dt); RadioChecks(dt); BonusTick(); AutoSave(dt); }
 
@@ -882,11 +885,16 @@ public partial class Mission : Node3D
     }
 
     private string _failWhy = "You were shot by a grumpy man.";
+    private float _panelAutoHide;
 
     public override void _UnhandledInput(InputEvent e)
     {
         if (State == Phase.Briefing && (e is InputEventKey { Pressed: true } || e is InputEventMouseButton { Pressed: true })) Begin();
-        // Debrief: Space puts it away and you carry on in the jungle.
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        // Debrief: Space puts it away and you carry on in the jungle (here, before anything else can eat the key).
         if (State is Phase.Complete or Phase.Failed && _panelBack.Visible && e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Space })
         {
             _panelBack.Visible = false;
@@ -1067,7 +1075,9 @@ public partial class Mission : Node3D
             _panel.Text =
                 $"{OperationName.ToUpper()}: FAILED\n\n{(Player.Dead ? "You were shot by a grumpy man." : _failWhy)}\n\n" +
                 "The jungle stays where it is. The camp won't next time.\n\n" +
+                (Player.Dead ? "" : "Space: close this and get yourself out (it closes by itself in a few seconds).\n") +
                 "Enter: start again" + (HomeBase.Saved != null ? " (at home)." : ".");
         }
+        if (State is Phase.Complete or Phase.Failed) _panelAutoHide = 8;
     }
 }

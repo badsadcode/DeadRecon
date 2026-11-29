@@ -90,6 +90,8 @@ public static class RifleBuilder
         if (l.Optic != "optic_stock" && Attach(m, l.Optic, opticSocket) is { } optic)
         {
             if (m.FindChild("Optic", true, false) is Node3D stock) stock.Visible = false;
+            // ...and the front sight post goes too: with a dot or holo it sat right in the middle of the window.
+            if (m.FindChild("FrontSight", true, false) is Node3D post) post.Visible = false;
             if (optic.FindChild("SOCKET_ADS", true, false) is Node3D oa) r.Ads = opticSocket + InModel(optic, oa).Origin;
             // Red dots and holos: eye further back than BadGun's socket, so the sight is a window, not the whole view.
             if (Optic(l.Optic, w).Reticle != 0) r.Ads += new Vector3(0, 0, -.09f);
