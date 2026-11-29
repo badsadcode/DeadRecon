@@ -327,7 +327,7 @@ public partial class KitScreen : Control
         // Header: title, pages, carried weight, health.
         UiStyle.Text(this, new Vector2(70, 78), "KIT", 34, UiStyle.Ink, bold: true);
         Tab(new Rect2(170, 50, 170, 38), "1   BACKPACK", 0);
-        Tab(new Rect2(350, 50, 150, 38), "2   RIFLE", 1);
+        Tab(new Rect2(350, 50, 150, 38), "2   GUN", 1);
         if (_map != null) Tab(new Rect2(510, 50, 140, 38), "3   MAP", 2);
 
         var hp = new Rect2(1180, 60, 340, 10);
@@ -498,13 +498,20 @@ public partial class KitScreen : Control
         if (item.Def.Kind == ItemKind.Magazine)
             UiStyle.Bar(this, tx + new Vector2(0, 170), 410, "ROUNDS", item.Rounds / (float)item.Def.Capacity, $"{item.Rounds} / {item.Def.Capacity}", UiStyle.Ink);
         if (item.Count > 1) UiStyle.Text(this, tx + new Vector2(0, 170), $"x{item.Count} in this stack", 15, UiStyle.Dim);
+        if (item.Def.Kind == ItemKind.Attachment)
+        {
+            var gun = WeaponDef.Get(Kit.Loadout.Weapon);
+            string? refuse = gun.Refuses(item.Def);
+            string needs = item.Def.Mount == "" ? "" : $"Mounts on: {item.Def.Mount.Replace("dovetail", "scope rings").Replace("thread", "threaded muzzle").Replace(",", " or ")}.  ";
+            UiStyle.Text(this, tx + new Vector2(0, 200), needs + (refuse == null ? $"Fits your {gun.LowerName}." : refuse), 13, refuse == null ? UiStyle.Good : UiStyle.Danger, HorizontalAlignment.Left, 420);
+        }
 
         var b = at + new Vector2(30, 280);
         if (item.Def.Kind == ItemKind.Medical)
             Button(new Rect2(b, new Vector2(200, 42)), "USE", () => Kit.UseMedical(item), Player.Health < Walker.MaxHealth || Kit.Venom > 0, primary: true);
         if (item.Def.Kind == ItemKind.Attachment && Kit.GridOf(item) != null)
         {
-            Button(new Rect2(b, new Vector2(240, 42)), "FIT TO RIFLE", () => { if (Kit.Fit(item.Def.Slot, item) is { } why) Say(why); else Say($"Fitted: {item.Def.Name}"); }, primary: true);
+            Button(new Rect2(b, new Vector2(240, 42)), "FIT TO GUN", () => { if (Kit.Fit(item.Def.Slot, item) is { } why) Say(why); else Say($"Fitted: {item.Def.Name}"); }, WeaponDef.Get(Kit.Loadout.Weapon).Refuses(item.Def) == null, primary: true);
             Button(new Rect2(b + new Vector2(260, 0), new Vector2(220, 42)), "OPEN GUNSMITH", () => _page = 1);
         }
         DrawRifleSummary(at + new Vector2(30, 400));
@@ -512,15 +519,17 @@ public partial class KitScreen : Control
 
     private void DrawRifleSummary(Vector2 at)
     {
-        UiStyle.Text(this, at, "ON THE RIFLE", 15, UiStyle.Amber, bold: true);
+        UiStyle.Text(this, at, "ON THE GUN", 15, UiStyle.Amber, bold: true);
         var pic = new Rect2(at + new Vector2(0, 14), new Vector2(520, 195));
         if (IconBaker.Current?.Get(IconBaker.RifleKey(Kit.Loadout)) is { } rifle) DrawIcon(rifle, pic, false, 1);
         var tx = at + new Vector2(550, 40);
         int y = 0;
+        var gun = WeaponDef.Get(Kit.Loadout.Weapon);
         foreach (var slot in new[] { Slot.Optic, Slot.Muzzle, Slot.Side, Slot.Underbarrel })
         {
             string? id = Kit.Loadout.In(slot);
-            string name = id != null && ItemDef.All.TryGetValue(id, out var d) ? d.Name : "—";
+            string name = id == null || Kit.Factory(id) ? (gun.Mount(slot) == "none" && slot is Slot.Side or Slot.Underbarrel ? "no mount" : id == null ? "—" : gun.StockName(slot))
+                        : ItemDef.All.TryGetValue(id, out var d) ? d.Name : "—";
             UiStyle.Text(this, tx + new Vector2(0, y), SlotName(slot), 12, UiStyle.Dim);
             UiStyle.Text(this, tx + new Vector2(0, y + 18), name, 15, UiStyle.Ink);
             y += 44;
@@ -540,33 +549,44 @@ public partial class KitScreen : Control
             DrawRect(new Rect2(60, 130, 860, 560), new Color(1, 1, 1, .03f));
             DrawRect(new Rect2(60, 130, 860, 560), UiStyle.Faint, false, 1);
         }
-        UiStyle.Text(this, new Vector2(80, 160), "BADGUN  ·  VIETNAM-PATTERN RIFLE", 14, UiStyle.Dim);
+        var gun = WeaponDef.Get(Kit.Loadout.Weapon);
+        UiStyle.Text(this, new Vector2(80, 160), $"BADGUN  ·  {gun.Name.ToUpper()}", 14, UiStyle.Dim);
 
         float x = 960, y = 150;
+        string? blockedHover = null;
         foreach (var slot in new[] { Slot.Optic, Slot.Muzzle, Slot.Side, Slot.Underbarrel })
         {
+            string mount = gun.Mount(slot);
             UiStyle.Text(this, new Vector2(x, y), SlotName(slot), 14, UiStyle.Amber, bold: true);
+            UiStyle.Text(this, new Vector2(x + 150, y), mount switch
+            {
+                "rail" => "rail", "dovetail" => "scope rings", "thread" => "threaded", "integral" => "built in, can't change", _ => "no mount",
+            }, 12, UiStyle.Dim);
             y += 12;
             float cx = x;
-            foreach (var (label, id, act) in Choices(slot))
+            foreach (var (label, id, act, blocked) in Choices(slot))
             {
-                bool current = Kit.Loadout.In(slot) == id;
+                bool current = !gun.Takes(slot) ? id == null || Kit.Factory(id) : Kit.Loadout.In(slot) == id || (Kit.Factory(Kit.Loadout.In(slot)) && Kit.Factory(id));
                 var r = new Rect2(cx, y, 140, 74);
                 bool hover = r.HasPoint(_mouse);
+                if (blocked != null && hover) blockedHover = blocked;
                 if (!UiArt.Frame(this, current ? "kit/choice_card_current" : hover ? "kit/choice_card_hover" : "kit/choice_card_normal", r))
                 {
                     DrawRect(r, current ? new Color(UiStyle.Olive, .7f) : hover ? new Color(1, 1, 1, .14f) : new Color(1, 1, 1, .06f));
                     DrawRect(r, current ? UiStyle.Amber : new Color(1, 1, 1, .2f), false, current ? 2 : 1);
                 }
-                if (id != null && (UiArt.Item(id) ?? IconBaker.Current?.Get($"item:{id}")) is { } icon) DrawIcon(icon, new Rect2(r.Position + new Vector2(10, 6), new Vector2(120, 42)), false, 1);
-                else UiStyle.Text(this, r.Position + new Vector2(0, 32), "—", 20, UiStyle.Dim, HorizontalAlignment.Center, r.Size.X);
-                UiStyle.Text(this, r.Position + new Vector2(0, 66), label, 12, current ? UiStyle.Ink : UiStyle.Dim, HorizontalAlignment.Center, r.Size.X);
-                if (!current) _buttons.Add((r, act, label));
+                float fade = blocked != null ? .3f : 1;
+                if (id != null && !Kit.Factory(id) && (UiArt.Item(id) ?? IconBaker.Current?.Get($"item:{id}")) is { } icon) DrawIcon(icon, new Rect2(r.Position + new Vector2(10, 6), new Vector2(120, 42)), false, fade);
+                else UiStyle.Text(this, r.Position + new Vector2(0, 32), id == null && slot is Slot.Side or Slot.Underbarrel ? "—" : "factory", 14, UiStyle.Dim, HorizontalAlignment.Center, r.Size.X);
+                UiStyle.Text(this, r.Position + new Vector2(0, 66), label, 12, current ? UiStyle.Ink : new Color(UiStyle.Dim, UiStyle.Dim.A * fade), HorizontalAlignment.Center, r.Size.X);
+                if (blocked != null) { DrawLine(r.Position + new Vector2(14, 14), r.End - new Vector2(14, 14), new Color(UiStyle.Danger, .55f), 2); }
+                if (!current) _buttons.Add((r, blocked != null ? () => Say(blocked) : act, label));
                 cx += 148;
                 if (cx > x + 148 * 3.5f) break;
             }
             y += 96;
         }
+        if (blockedHover != null) UiStyle.Text(this, new Vector2(x, 128), blockedHover, 13, UiStyle.Danger, HorizontalAlignment.Left, 600);
         // Paint.
         UiStyle.Text(this, new Vector2(x, y), "PAINT", 14, UiStyle.Amber, bold: true);
         y += 12;
@@ -586,7 +606,7 @@ public partial class KitScreen : Control
 
         // What it all does, against the factory rifle.
         var (recoil, noise, _, sway) = RifleBuilder.Handling(Kit.Loadout);
-        var optic = RifleBuilder.Optic(Kit.Loadout.Optic);
+        var optic = RifleBuilder.Optic(Kit.Loadout.Optic, WeaponDef.Get(Kit.Loadout.Weapon));
         float zoom = MathF.Tan(Mathf.DegToRad(35)) / MathF.Tan(Mathf.DegToRad(optic.Fov / 2));
         var sx = new Vector2(80, 730);
         UiStyle.Bar(this, sx, 520, "ZOOM", zoom / 7, $"{zoom:0.0}x", UiStyle.Ink);
@@ -598,21 +618,26 @@ public partial class KitScreen : Control
         UiStyle.Text(this, sx + new Vector2(600, 60), $"Loaded {Kit.Loaded}/{Kit.LoadedMag.Capacity}  ·  {Kit.Magazines} magazines carried", 13, UiStyle.Dim);
     }
 
-    /// <summary>For a slot: what's fitted, everything in the bags that fits, and "none" where that's allowed.</summary>
-    private IEnumerable<(string Label, string? Id, Action Do)> Choices(Slot slot)
+    /// <summary>For a slot: the factory part (or nothing), what's fitted, then everything in the bags for that slot:
+    /// the ones this gun can't take greyed out, with the reason (Blocked).</summary>
+    private IEnumerable<(string Label, string? Id, Action Do, string? Blocked)> Choices(Slot slot)
     {
-        var seen = new HashSet<string?>();
+        var gun = WeaponDef.Get(Kit.Loadout.Weapon);
         string? current = Kit.Loadout.In(slot);
-        if (current != null && ItemDef.All.TryGetValue(current, out var cd)) { seen.Add(current); yield return (Short(cd), current, () => { }); }
-        foreach (var item in Kit.AllItems.Where(i => i.Def.Slot == slot).ToList())
+        var seen = new HashSet<string?>();
+        // The factory part (optic, muzzle) or "nothing" (side, underbarrel): choosing it takes the attachment off.
+        string factory = slot is Slot.Optic or Slot.Muzzle ? gun.StockName(slot) : "Nothing";
+        string? factoryId = slot switch { Slot.Optic => "optic_stock", Slot.Muzzle => "muzzle_stock", _ => null };
+        seen.Add(factoryId);
+        yield return (Short(factory), factoryId, () => { if (Kit.Fit(slot, null) is { } why) Say(why); }, null);
+        if (current != null && !Kit.Factory(current) && ItemDef.All.TryGetValue(current, out var cd)) { seen.Add(current); yield return (Short(cd.Name), current, () => { }, null); }
+        foreach (var item in Kit.AllItems.Where(i => i.Def.Slot == slot && !Kit.Factory(i.Def.Id)).ToList())
         {
             if (!seen.Add(item.Def.Id)) continue;
             var it = item;
-            yield return (Short(it.Def), it.Def.Id, () => { if (Kit.Fit(slot, it) is { } why) Say(why); else Say($"Fitted: {it.Def.Name}"); });
+            yield return (Short(it.Def.Name), it.Def.Id, () => { if (Kit.Fit(slot, it) is { } why) Say(why); else Say($"Fitted: {it.Def.Name}"); }, gun.Refuses(it.Def));
         }
-        if (slot is Slot.Side or Slot.Underbarrel && current != null) yield return ("Nothing", null, () => { if (Kit.Fit(slot, null) is { } why) Say(why); });
-        if (slot is Slot.Side or Slot.Underbarrel && current == null) yield return ("Nothing", null, () => { });
     }
 
-    private static string Short(ItemDef d) => d.Name.Length > 18 ? d.Name[..17] + "." : d.Name;
+    private static string Short(string n) => n.Length > 18 ? n[..17] + "." : n;
 }

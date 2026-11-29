@@ -8,12 +8,14 @@ public enum ItemKind { Magazine, Medical, Attachment, Intel, Cargo }
 public enum Slot { None, Optic, Muzzle, Side, Underbarrel }
 
 /// <summary>
-/// One kind of thing you can carry. Size is in backpack cells (w x h, before rotating); attachments name the BadGun
+/// One kind of thing you can carry. Attachments say which mount they need (<c>Mount</c>: "rail", "dovetail",
+/// "thread"; several with commas) and which gun families they're pointless on (<c>NotOn</c>, with a reason). Size is in backpack cells (w x h, before rotating); attachments name the BadGun
 /// part they come from (a file in res://assets/weapons/attachments, or a part of the rifle itself for "stock" ones).
 /// </summary>
 public sealed record ItemDef(
     string Id, string Name, string Description, ItemKind Kind, int W, int H, float Kg, int Stack = 1,
-    int Capacity = 0, float Heal = 0, Slot Slot = Slot.None, string Model = "")
+    int Capacity = 0, float Heal = 0, Slot Slot = Slot.None, string Model = "",
+    string Mount = "", string NotOn = "", string NotOnWhy = "")
 {
     /// <summary>Every item: the built-in ones below, then content/game/items.json and mods ("items" section: by id).</summary>
     public static Dictionary<string, ItemDef> All => _all ??= Load();
@@ -34,15 +36,15 @@ public sealed record ItemDef(
         new("bandage", "Field dressing", "Press firmly. Think of something nice. Heals 35 over a few seconds (H).", ItemKind.Medical, 1, 1, .1f, Stack: 5, Heal: 35),
         new("rice", "Sticky rice parcel", "Wrapped in a banana leaf by somebody's grandmother. Heals 15, and morale.", ItemKind.Medical, 1, 1, .2f, Stack: 4, Heal: 15),
         new("optic_stock", "6x field scope", "The rifle's own scope. Long, heavy, honest. Six times closer.", ItemKind.Attachment, 3, 1, .6f, Slot: Slot.Optic, Model: "rifle:Optic"),
-        new("optic_scope", "4x combat scope", "Shorter and wider than the factory glass: easier to find a target, a bit less zoom.", ItemKind.Attachment, 3, 1, .5f, Slot: Slot.Optic, Model: "BadGun_optic_scope_vietnam_97232"),
-        new("optic_reddot", "Red dot sight", "No zoom. Fast. Put the dot on it.", ItemKind.Attachment, 2, 1, .2f, Slot: Slot.Optic, Model: "BadGun_optic_reddot_vietnam_97232"),
-        new("optic_holo", "Holographic sight", "A ring and a dot floating in a window. A little zoom, a lot of style.", ItemKind.Attachment, 2, 1, .3f, Slot: Slot.Optic, Model: "BadGun_optic_holo_vietnam_97232"),
+        new("optic_scope", "4x combat scope", "Shorter and wider than the factory glass: easier to find a target, a bit less zoom.", ItemKind.Attachment, 3, 1, .5f, Slot: Slot.Optic, Model: "BadGun_optic_scope_vietnam_97232", Mount: "rail,dovetail"),
+        new("optic_reddot", "Red dot sight", "No zoom. Fast. Put the dot on it.", ItemKind.Attachment, 2, 1, .2f, Slot: Slot.Optic, Model: "BadGun_optic_reddot_vietnam_97232", Mount: "rail"),
+        new("optic_holo", "Holographic sight", "A ring and a dot floating in a window. A little zoom, a lot of style.", ItemKind.Attachment, 2, 1, .3f, Slot: Slot.Optic, Model: "BadGun_optic_holo_vietnam_97232", Mount: "rail"),
         new("muzzle_stock", "Flash hider", "Factory fit. Hides a bit of the flash from you, none of the noise from them.", ItemKind.Attachment, 1, 1, .1f, Slot: Slot.Muzzle, Model: "rifle:Muzzle"),
-        new("muzzle_suppressor", "Suppressor", "Not silent, whatever the films say. Guards hear it about a third as far, and see no flash.", ItemKind.Attachment, 2, 1, .5f, Slot: Slot.Muzzle, Model: "BadGun_muzzle_suppressor_vietnam_97232"),
-        new("muzzle_compensator", "Compensator", "Throws the blast sideways and keeps the muzzle down. Less kick, more noise.", ItemKind.Attachment, 1, 1, .15f, Slot: Slot.Muzzle, Model: "BadGun_muzzle_compensator_vietnam_97232"),
-        new("side_flashlight", "Weapon light", "Turns night into day, a cone at a time (L). Guards can see it too, from far away.", ItemKind.Attachment, 2, 1, .2f, Slot: Slot.Side, Model: "BadGun_side_flashlight_vietnam_97232"),
-        new("side_laser", "Laser pointer", "A red line from you to them (L). Steadier shots from the hip.", ItemKind.Attachment, 1, 1, .1f, Slot: Slot.Side, Model: "BadGun_side_laser_vietnam_97232"),
-        new("grip_vgrip", "Vertical foregrip", "Something to hold on to. Less recoil, steadier aim.", ItemKind.Attachment, 1, 1, .15f, Slot: Slot.Underbarrel, Model: "BadGun_underbarrel_vgrip_vietnam_97232"),
+        new("muzzle_suppressor", "Suppressor", "Not silent, whatever the films say. Guards hear it about a third as far, and see no flash.", ItemKind.Attachment, 2, 1, .5f, Slot: Slot.Muzzle, Model: "BadGun_muzzle_suppressor_vietnam_97232", Mount: "thread", NotOn: "lmg", NotOnWhy: "A belt-fed would cook a suppressor in one belt. Fit a compensator instead."),
+        new("muzzle_compensator", "Compensator", "Throws the blast sideways and keeps the muzzle down. Less kick, more noise.", ItemKind.Attachment, 1, 1, .15f, Slot: Slot.Muzzle, Model: "BadGun_muzzle_compensator_vietnam_97232", Mount: "thread", NotOn: "smg", NotOnWhy: "Pointless on pistol rounds: the SMG barely kicks."),
+        new("side_flashlight", "Weapon light", "Turns night into day, a cone at a time (L). Guards can see it too, from far away.", ItemKind.Attachment, 2, 1, .2f, Slot: Slot.Side, Model: "BadGun_side_flashlight_vietnam_97232", Mount: "rail"),
+        new("side_laser", "Laser pointer", "A red line from you to them (L). Steadier shots from the hip.", ItemKind.Attachment, 1, 1, .1f, Slot: Slot.Side, Model: "BadGun_side_laser_vietnam_97232", Mount: "rail", NotOn: "shotgun", NotOnWhy: "A laser on a shotgun points at one pellet in eight."),
+        new("grip_vgrip", "Vertical foregrip", "Something to hold on to. Less recoil, steadier aim.", ItemKind.Attachment, 1, 1, .15f, Slot: Slot.Underbarrel, Model: "BadGun_underbarrel_vgrip_vietnam_97232", Mount: "rail"),
         new("rice_sacks", "Sack of rice", "Twenty kilos of somebody's harvest, for somebody else's dinner. Heavy, lumpy, important.", ItemKind.Cargo, 2, 2, 20f),
         new("field_radio", "Field radio", "Heavy, olive, crackly. Set it up somewhere quiet and that's home: operations, news and gossip come through it. (Right-click: set up camp here.)", ItemKind.Cargo, 2, 2, 6f, Model: "res://assets/ham_radio.glb"),
         new("supplies", "Building supplies", "Planks, sandbags, tin sheet, rope, nails. Whatever wasn't nailed down at their camp. Build with it at the radio.", ItemKind.Cargo, 1, 1, 1.5f, Stack: 10),

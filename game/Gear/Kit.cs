@@ -241,8 +241,29 @@ public partial class Kit : Node
         Loadout = Loadout with { Weapon = id };
         DeadRecon.Base.HomeBase.AddToArmory(id);
         Loaded = Math.Min(rounds, Capacity);
+        Conform(loud: true);
         Changed?.Invoke(); LoadoutChanged?.Invoke(); Save();
         return old;
+    }
+
+    /// <summary>Attachments the gun can't take come off into the bags (a gun you picked up, an old save). With no
+    /// room in the bags they stay on, unusable, until there is.</summary>
+    public List<string> Conform(bool loud = false)
+    {
+        var moved = new List<string>();
+        var gun = WeaponDef.Get(Loadout.Weapon);
+        foreach (var slot in new[] { Slot.Optic, Slot.Muzzle, Slot.Side, Slot.Underbarrel })
+        {
+            string? id = Loadout.In(slot);
+            if (id == null || Factory(id) || !ItemDef.All.TryGetValue(id, out var def) || gun.Refuses(def) == null) continue;
+            var item = new Item(def);
+            if (!Pack.Place(item) && !Vest.Place(item)) continue;
+            Loadout = Loadout.With(slot, null);
+            if (slot == Slot.Side) LightOn = false;
+            moved.Add(def.Name);
+        }
+        if (loud && moved.Count > 0) DeadRecon.UI.Hud.Toast($"Doesn't fit the {gun.LowerName}, into the bag: {string.Join(", ", moved)}");
+        return moved;
     }
 
     public bool SwapMagazine()
@@ -275,13 +296,20 @@ public partial class Kit : Node
     // ================================================================= the rifle
 
     /// <summary>Fit an attachment from the bags; what it replaces goes into the bags. Null removes (side/underbarrel).</summary>
+    /// <summary>A factory part: it lives on the gun (irons, its own scope, its flash hider), never in your bag.</summary>
+    public static bool Factory(string? id) => id is "optic_stock" or "muzzle_stock";
+
+    /// <summary>Put an attachment from the bags on the gun (or, <paramref name="fromBag"/> null: take it off and go
+    /// back to the factory part). The gun decides what fits (WeaponDef.Refuses); the old part goes in the bag.</summary>
     public string? Fit(Slot slot, Item? fromBag)
     {
         string? current = Loadout.In(slot);
+        var gun = WeaponDef.Get(Loadout.Weapon);
         if (fromBag != null && fromBag.Def.Slot != slot) return "That doesn't go there.";
-        if (fromBag == null && slot is Slot.Optic or Slot.Muzzle) return null;
+        if (fromBag != null && gun.Refuses(fromBag.Def) is { } why) return why;
+        if (fromBag == null && (current == null || Factory(current))) return null;   // nothing to take off
         if (fromBag != null) GridOf(fromBag)?.Items.Remove(fromBag);
-        if (current != null && ItemDef.All.TryGetValue(current, out var old))
+        if (current != null && !Factory(current) && ItemDef.All.TryGetValue(current, out var old))
         {
             var back = new Item(old);
             if (!Pack.Place(back) && !Vest.Place(back))
@@ -291,7 +319,7 @@ public partial class Kit : Node
                 return "No room in the backpack for the old one.";
             }
         }
-        Loadout = Loadout.With(slot, fromBag?.Def.Id);
+        Loadout = Loadout.With(slot, Factory(fromBag?.Def.Id) ? null : fromBag?.Def.Id);
         if (slot == Slot.Side && fromBag == null) LightOn = false;
         Changed?.Invoke(); LoadoutChanged?.Invoke(); Save();
         return null;
@@ -495,6 +523,9 @@ public partial class Kit : Node
                     }
             }
             Fill(Vest, s.Vest); Fill(Pack, s.Pack);
+            // Factory parts used to come off into the bag; they live on the gun now.
+            foreach (var g in new[] { Vest, Pack }) g.Items.RemoveAll(i => Factory(i.Def.Id));
+            Conform();
             return true;
         }
         catch (Exception e) { GD.PushWarning($"Couldn't read the kit ({e.Message}); starting fresh."); return false; }

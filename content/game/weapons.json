@@ -19,7 +19,13 @@
       "pellet_spread": 0.03,
       "kg": 4.2,
       "guard_weight": 0.6,
-      "guard_damage": 22
+      "guard_damage": 22,
+      "family": "rifle",
+      "optic_mount": "dovetail",
+      "muzzle_mount": "thread",
+      "side_mount": "rail",
+      "under_mount": "rail",
+      "stock_optic": "6x field scope"
     },
     {
       "id": "rifle_4121",
@@ -40,7 +46,13 @@
       "pellet_spread": 0.03,
       "kg": 3.4,
       "guard_weight": 1.4,
-      "guard_damage": 22
+      "guard_damage": 22,
+      "family": "rifle",
+      "optic_mount": "rail",
+      "muzzle_mount": "thread",
+      "side_mount": "rail",
+      "under_mount": "rail",
+      "stock_optic": "Iron sights"
     },
     {
       "id": "smg_3310",
@@ -61,7 +73,13 @@
       "pellet_spread": 0.03,
       "kg": 3,
       "guard_weight": 1,
-      "guard_damage": 16
+      "guard_damage": 16,
+      "family": "smg",
+      "optic_mount": "rail",
+      "muzzle_mount": "thread",
+      "side_mount": "rail",
+      "under_mount": "none",
+      "stock_optic": "Iron sights"
     },
     {
       "id": "shotgun_5507",
@@ -82,7 +100,13 @@
       "pellet_spread": 0.035,
       "kg": 3.6,
       "guard_weight": 0.5,
-      "guard_damage": 30
+      "guard_damage": 30,
+      "family": "shotgun",
+      "optic_mount": "none",
+      "muzzle_mount": "none",
+      "side_mount": "rail",
+      "under_mount": "none",
+      "stock_optic": "Bead sight"
     },
     {
       "id": "sniper_6633",
@@ -103,7 +127,13 @@
       "pellet_spread": 0.03,
       "kg": 5.4,
       "guard_weight": 0.15,
-      "guard_damage": 40
+      "guard_damage": 40,
+      "family": "sniper",
+      "optic_mount": "dovetail",
+      "muzzle_mount": "integral",
+      "side_mount": "none",
+      "under_mount": "none",
+      "stock_optic": "9x scope"
     },
     {
       "id": "lmg_7741",
@@ -124,7 +154,13 @@
       "pellet_spread": 0.03,
       "kg": 9,
       "guard_weight": 0.25,
-      "guard_damage": 22
+      "guard_damage": 22,
+      "family": "lmg",
+      "optic_mount": "rail",
+      "muzzle_mount": "thread",
+      "side_mount": "rail",
+      "under_mount": "none",
+      "stock_optic": "Iron sights"
     },
     {
       "id": "dmr_8812",
@@ -145,7 +181,13 @@
       "pellet_spread": 0.03,
       "kg": 4.6,
       "guard_weight": 0.3,
-      "guard_damage": 22
+      "guard_damage": 22,
+      "family": "dmr",
+      "optic_mount": "dovetail",
+      "muzzle_mount": "thread",
+      "side_mount": "none",
+      "under_mount": "none",
+      "stock_optic": "4x scope"
     }
   ]
 }

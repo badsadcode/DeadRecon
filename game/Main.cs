@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -440,6 +440,7 @@ public partial class Main : Node3D
 		if (Arg("acttest", "") != "") _ = RunActTest(Arg("acttest", ""));
 		if (Arg("eventtest", "") != "") _ = RunEventTest(Arg("eventtest", ""));
 		if (Arg("handstest", "") != "") _ = RunHandsTest(Arg("handstest", ""));
+		if (Arg("fittest", "") != "") _ = RunFitTest(Arg("fittest", ""));
 		if (Arg("uitest", "") != "") _ = RunUiTest(Arg("uitest", ""));
 		if (Arg("convoytest", "") != "") _ = RunConvoyTest(Arg("convoytest", ""), Arg("spotted", "") != "");
 		string sbTest = Arg("squadbasetest", "");
@@ -1699,6 +1700,65 @@ public partial class Main : Node3D
 	/// <summary>Tom's list: the rifle slung (X) and drawn by a click that doesn't shoot; placing a blueprint doesn't
 	/// shoot either; blueprints you can see; building one yourself (hold F); recon photos need you close.
 	/// Run with --op=Recon.</summary>
+	/// <summary>Attachments that make sense (docs/ATTACHMENTS_PLAN.md, step 1): each gun's mounts decide what fits;
+	/// changing guns takes off what the new one can't carry; the gunsmith greys out the rest.</summary>
+	private async Task RunFitTest(string dir)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			async Task Shot(string name) { await Frames(3); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+			for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+			var k = _kit;
+			foreach (var id in new[] { "optic_reddot", "optic_holo", "optic_scope", "muzzle_suppressor", "muzzle_compensator", "side_flashlight", "side_laser", "grip_vgrip" })
+				k.Add(DeadRecon.Gear.ItemDef.All[id], 1, quiet: true);
+			string Try(string id)
+			{
+				var item = k.AllItems.FirstOrDefault(i => i.Def.Id == id);
+				return item == null ? "(not in the bag)" : k.Fit(item.Def.Slot, item) ?? "fitted";
+			}
+			string On() => $"optic {k.Loadout.Optic}, muzzle {k.Loadout.Muzzle}, side {k.Loadout.Side ?? "-"}, under {k.Loadout.Underbarrel ?? "-"}";
+			GD.Print($"[fittest] {k.Loadout.Weapon}: red dot -> {Try("optic_reddot")}");
+			GD.Print($"[fittest] {k.Loadout.Weapon}: 4x scope -> {Try("optic_scope")}");
+			GD.Print($"[fittest] {k.Loadout.Weapon}: suppressor -> {Try("muzzle_suppressor")}; grip -> {Try("grip_vgrip")}; light -> {Try("side_flashlight")}");
+			GD.Print($"[fittest]   on: {On()}");
+			foreach (var gun in new[] { "smg_3310", "shotgun_5507", "sniper_6633", "lmg_7741", "dmr_8812", "rifle_4121" })
+			{
+				k.SwapWeapon(gun, 5);
+				GD.Print($"[fittest] -> {gun}: {On()}");
+				foreach (var id in new[] { "optic_holo", "optic_scope", "muzzle_suppressor", "muzzle_compensator", "side_laser", "grip_vgrip" })
+				{
+					var item = k.AllItems.FirstOrDefault(i => i.Def.Id == id);
+					string? why = item != null ? DeadRecon.Gear.WeaponDef.Get(gun).Refuses(item.Def) : "(on the gun)";
+					GD.Print($"[fittest]     {id}: {why ?? "fits"}");
+				}
+				if (gun == "smg_3310")
+				{
+					Try("optic_holo"); Try("muzzle_compensator");
+					GD.Print($"[fittest]   smg after trying holo + compensator: {On()}");
+					_kitScreen.Open(1);
+					_kitScreen.TestShow(null, 1);
+					await Frames(40);
+					await Shot("1_gunsmith_smg");
+					_kitScreen.Close();
+				}
+				if (gun == "shotgun_5507")
+				{
+					_kitScreen.Open(1);
+					_kitScreen.TestShow(null, 1);
+					await Frames(40);
+					await Shot("2_gunsmith_shotgun");
+					_kitScreen.Close();
+				}
+			}
+			var back = k.AllItems.FirstOrDefault(i => i.Def.Id == "optic_reddot");
+			GD.Print($"[fittest] factory parts in the bags: {k.AllItems.Count(i => DeadRecon.Gear.Kit.Factory(i.Def.Id))}");
+		}
+		catch (Exception e) { GD.PrintErr($"[fittest] FAILED: {e}"); }
+		GetTree().Quit();
+	}
+
 	private async Task RunHandsTest(string dir)
 	{
 		try { await HandsTestBody(dir); }
@@ -3142,6 +3202,7 @@ public partial class Main : Node3D
 		// Irons guns with a dot: the front sight post goes, so it doesn't sit in the middle of the window.
 		string was = k.Loadout.Weapon;
 		k.SwapWeapon("smg_3310", 32);
+		if (k.AllItems.FirstOrDefault(i => i.Def.Id == "optic_reddot") is { } dot) GD.Print($"[kit] red dot on the SMG: {k.Fit(DeadRecon.Gear.Slot.Optic, dot) ?? "ok"}");
 		await Frames(40);
 		await Shot("7b_smg_red_dot");
 		k.SwapWeapon(was, 20);

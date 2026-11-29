@@ -82,7 +82,8 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Optic",
-      "model": "BadGun_optic_scope_vietnam_97232"
+      "model": "BadGun_optic_scope_vietnam_97232",
+      "mount": "rail,dovetail"
     },
     {
       "id": "optic_reddot",
@@ -96,7 +97,8 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Optic",
-      "model": "BadGun_optic_reddot_vietnam_97232"
+      "model": "BadGun_optic_reddot_vietnam_97232",
+      "mount": "rail"
     },
     {
       "id": "optic_holo",
@@ -110,7 +112,8 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Optic",
-      "model": "BadGun_optic_holo_vietnam_97232"
+      "model": "BadGun_optic_holo_vietnam_97232",
+      "mount": "rail"
     },
     {
       "id": "muzzle_stock",
@@ -138,7 +141,10 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Muzzle",
-      "model": "BadGun_muzzle_suppressor_vietnam_97232"
+      "model": "BadGun_muzzle_suppressor_vietnam_97232",
+      "mount": "thread",
+      "not_on": "lmg",
+      "not_on_why": "A belt-fed would cook a suppressor in one belt. Fit a compensator instead."
     },
     {
       "id": "muzzle_compensator",
@@ -152,7 +158,10 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Muzzle",
-      "model": "BadGun_muzzle_compensator_vietnam_97232"
+      "model": "BadGun_muzzle_compensator_vietnam_97232",
+      "mount": "thread",
+      "not_on": "smg",
+      "not_on_why": "Pointless on pistol rounds: the SMG barely kicks."
     },
     {
       "id": "side_flashlight",
@@ -166,7 +175,8 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Side",
-      "model": "BadGun_side_flashlight_vietnam_97232"
+      "model": "BadGun_side_flashlight_vietnam_97232",
+      "mount": "rail"
     },
     {
       "id": "side_laser",
@@ -180,7 +190,10 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Side",
-      "model": "BadGun_side_laser_vietnam_97232"
+      "model": "BadGun_side_laser_vietnam_97232",
+      "mount": "rail",
+      "not_on": "shotgun",
+      "not_on_why": "A laser on a shotgun points at one pellet in eight."
     },
     {
       "id": "grip_vgrip",
@@ -194,7 +207,8 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Underbarrel",
-      "model": "BadGun_underbarrel_vgrip_vietnam_97232"
+      "model": "BadGun_underbarrel_vgrip_vietnam_97232",
+      "mount": "rail"
     },
     {
       "id": "rice_sacks",

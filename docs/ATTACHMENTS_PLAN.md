@@ -3,7 +3,16 @@
 *Design draft, 30 Nov 2026. Sage, from Tom's play-test ("sometimes it doesn't make any sense what can be placed on
 the weapon", and the SMG's front sight post sitting in the middle of the holo window). For Tom (and Noor) to mark up.*
 
-## Where it stands
+> **Status, 30 Nov 2026: step 1 (mounts and fits) is in.** Guns carry `family` and `optic_mount` /
+> `muzzle_mount` / `side_mount` / `under_mount` / `stock_optic` (content/game/weapons.json; the table below as
+> written); attachments carry `mount` and optional `not_on` + `not_on_why` (items.json). `WeaponDef.Refuses(item)`
+> gives the reason; `Kit.Fit` enforces it; factory parts (irons, own scope, flash hider) stay on the gun and are
+> named per gun; changing guns takes off what doesn't fit into the bag (`Kit.Conform`, also on load). The gunsmith
+> shows each slot's mount, crosses out what won't fit and says why on hover/click; item details say whether a part
+> fits your gun. Test: `--fittest=<dir>`. Next: step 2, magazines per gun (the 20-round mag on a 32-round SMG is
+> still there).
+
+## Where it stands (before step 1)
 
 The code is `game/Gear/Items.cs` (the attachments), `Kit.Fit` (the only rule), `RifleBuilder` (puts the model
 together) and `Weapons.cs` (seven guns).
