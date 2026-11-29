@@ -174,36 +174,51 @@ public partial class Mission
     }
 
     /// <summary>Look at each thing (through your scope is easiest), close enough, and hold F: a photo.</summary>
+    /// <summary>Photograph things at their camp. Each photo needs you close enough for it to be any use (a radio's
+    /// dials from 15 m, a tent from 40), aimed at it, with nothing in the way, and steady for a moment. One of the
+    /// things is a man who walks about. Any order; the marker shows the nearest you still need.</summary>
     public sealed class Photograph : Step
     {
-        public List<(string Name, Vector3 At)> Sights = new();
-        public float Range = 75;
+        public List<(string Name, Func<Vector3> At, float Range)> Sights = new();
         private readonly HashSet<int> _done = new();
         private float _hold;
-        private int Next => Enumerable.Range(0, Sights.Count).FirstOrDefault(i => !_done.Contains(i), -1);
-        public override string Text => Next < 0 ? "photos done" : $"photograph the camp: {Sights[Next].Name} ({_done.Count}/{Sights.Count}). Look at it, hold F";
+        private int _aiming = -1;
+        private IEnumerable<int> Left => Enumerable.Range(0, Sights.Count).Where(i => !_done.Contains(i));
+        private int Next => Left.OrderBy(i => Sights[i].At().DistanceTo(M.Player.GlobalPosition)).DefaultIfEmpty(-1).First();
+        public override string Text => Next < 0 ? "photos done" : $"photograph the camp ({_done.Count}/{Sights.Count}): {string.Join(", ", Left.Select(i => $"{Sights[i].Name} (within {Sights[i].Range:0} m)"))}. Look at it, hold F";
         public override string Marker => "PHOTO";
-        public override Vector3? Target => Next < 0 ? null : Sights[Next].At;
+        public override Vector3? Target => Next < 0 ? null : Sights[Next].At();
         public override string? Doing => "focusing";
         public override bool Tick(float dt)
         {
-            int i = Next;
-            if (i < 0) return true;
+            if (Next < 0) return true;
             var cam = M.Player.Camera.GlobalTransform;
-            var to = Sights[i].At - cam.Origin;
-            float d = to.Length();
-            bool aimed = !M.Player.Dead && d < Range && -cam.Basis.Z.Dot(to / d) > .996f && Clear(cam.Origin, Sights[i].At);
+            // Whatever you're pointing at, of the ones still to do.
+            int i = -1; float best = .994f, dist = 0;
+            foreach (int k in Left)
+            {
+                var to = Sights[k].At() - cam.Origin;
+                float dot = -cam.Basis.Z.Dot(to.Normalized());
+                if (dot > best && Clear(cam.Origin, Sights[k].At())) { best = dot; i = k; dist = to.Length(); }
+            }
+            bool still = M.Player.Velocity.Length() < 1.2f;
+            bool inRange = i >= 0 && dist <= Sights[i].Range;
+            bool aimed = !M.Player.Dead && inRange && still;
+            if (i != _aiming) { _hold = 0; _aiming = i; }
             bool holding = aimed && Input.IsPhysicalKeyPressed(Key.F);
             _hold = holding ? _hold + dt : Math.Max(0, _hold - dt * 2);
             M.SearchProgress = _hold / 1.5f;
-            if (aimed && !holding) DeadRecon.UI.Hud.Prompt("F   Take the photo");
+            if (i >= 0 && !inRange) DeadRecon.UI.Hud.Prompt($"{Cap(Sights[i].Name)}: too far for a useful photo ({dist:0} m). Get within {Sights[i].Range:0} m");
+            else if (inRange && !still) DeadRecon.UI.Hud.Prompt("Hold still for the photo");
+            else if (aimed && !holding) DeadRecon.UI.Hud.Prompt($"F   Photograph {Sights[i].Name}");
             if (_hold < 1.5f) return false;
             _hold = 0; M.SearchProgress = 0;
             _done.Add(i);
-            DeadRecon.UI.Hud.Toast($"Click. {char.ToUpper(Sights[i].Name[0])}{Sights[i].Name[1..]}.");
-            GD.Print($"[mission] photographed {Sights[i].Name}");
+            DeadRecon.UI.Hud.Toast($"Click. {Cap(Sights[i].Name)}.");
+            GD.Print($"[mission] photographed {Sights[i].Name} from {dist:0} m");
             return Next < 0;
         }
+        private static string Cap(string s) => char.ToUpper(s[0]) + s[1..];
         private bool Clear(Vector3 from, Vector3 to)
         {
             var hit = M.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to, 1, new Godot.Collections.Array<Rid> { M.Player.GetRid() }));

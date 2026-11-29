@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -439,6 +439,7 @@ public partial class Main : Node3D
 		if (Arg("regiontest", "") != "") _ = RunRegionTest(Arg("regiontest", ""));
 		if (Arg("acttest", "") != "") _ = RunActTest(Arg("acttest", ""));
 		if (Arg("eventtest", "") != "") _ = RunEventTest(Arg("eventtest", ""));
+		if (Arg("handstest", "") != "") _ = RunHandsTest(Arg("handstest", ""));
 		if (Arg("uitest", "") != "") _ = RunUiTest(Arg("uitest", ""));
 		if (Arg("convoytest", "") != "") _ = RunConvoyTest(Arg("convoytest", ""), Arg("spotted", "") != "");
 		string sbTest = Arg("squadbasetest", "");
@@ -490,7 +491,7 @@ public partial class Main : Node3D
 			$"weather: {_weather.Describe()}  (rain {_weather.Intensity * 100:0}%, wet {_weather.Wetness * 100:0}%, canopy overhead {_weather.UnderCanopy * 100:0}%)" +
 			(_weather.Intensity > .05f ? $"   footsteps carry {Hearing.Carry(Hearing.RunningSteps):0}/{Hearing.RunningSteps:0} m, guard sees {_weather.SightFactor * 100:0}% as far\n" : "\n") +
 			(_waitingForGround ? "loading ground...\n" : "") +
-			"click: grab mouse   WASD/Shift/Space  C crouch (hold) / Alt toggle  Q/E lean   LMB fire  RMB aim  R reload   F: take/talk/search  Tab: kit  M: map  H: dressing  L: light  F10: fly (Space/Ctrl up/down)   N: weather  K: +2 hours   T: textured/painted ground   Esc: release mouse";
+			"click: grab mouse   WASD/Shift/Space  C crouch (hold) / Alt toggle  Q/E lean   LMB fire  RMB aim  R reload  X sling/draw   F: take/talk/search  Tab: kit  M: map  H: dressing  L: light  F10: fly (Space/Ctrl up/down)   N: weather  K: +2 hours   T: textured/painted ground   Esc: release mouse";
 		_hurt.Color = new Color(.6f, 0, 0, _walker.Down ? .22f + .12f * MathF.Sin((float)Time.GetTicksMsec() * .004f) + _walker.HurtFlash * .3f
 			: _walker.Dead ? .35f : _walker.HurtFlash * .45f);
 		_deathText.Visible = false; // the mission panel says it
@@ -1695,6 +1696,102 @@ public partial class Main : Node3D
 	/// convoy that re-mans an empty checkpoint, and the Garrison planning a tax by itself.</summary>
 	/// <summary>Living world step 3: operations from events. An arrest leaves a prisoner, a tax and a reprisal are on
 	/// their way; the radio offers cards for them; each one plans at the event's place; winning writes back.</summary>
+	/// <summary>Tom's list: the rifle slung (X) and drawn by a click that doesn't shoot; placing a blueprint doesn't
+	/// shoot either; blueprints you can see; building one yourself (hold F); recon photos need you close.
+	/// Run with --op=Recon.</summary>
+	private async Task RunHandsTest(string dir)
+	{
+		try { await HandsTestBody(dir); }
+		catch (Exception e) { GD.PrintErr($"[handstest] FAILED: {e}"); }
+		GetTree().Quit();
+	}
+
+	private async Task HandsTestBody(string dir)
+	{
+		Directory.CreateDirectory(dir);
+		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		async Task Seconds(double t) => await ToSignal(GetTree().CreateTimer(t), SceneTreeTimer.SignalName.Timeout);
+		async Task Shot(string name) { await Frames(3); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+		void Key(Godot.Key k, bool down) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = down });
+		void Click(bool down) => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = GetViewport().GetVisibleRect().Size / 2 });
+		void LookAt(Vector3 target) { var d = target - _walker.Camera.GlobalPosition; _walker.Look(Mathf.RadToDeg(MathF.Atan2(-d.X, -d.Z)), Mathf.RadToDeg(MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()))); }
+		void Put(Vector3 at) { at.Y = _world.HeightAt(at.X, at.Z) + .1f; _walker.GlobalPosition = at; _walker.Velocity = Vector3.Zero; }
+		_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+		_time.Frozen = true; _time.Hour = 10;
+		_walker.Invulnerable = true;
+		foreach (var g in _guards) { g.SetPhysicsProcess(false); g.SetProcess(false); }
+		for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+		Input.MouseMode = Input.MouseModeEnum.Captured;
+		GD.Print($"[handstest] operation {_mission.Kind}: {_mission.Objective()}");
+		var away = (_spawn.position - _mission.Camp) with { Y = 0 };
+		for (int k = 0; k < 24 && DeadRecon.Base.HomeBase.Saved == null; k++)
+		{
+			var tryAt = _mission.Camp + away.Normalized().Rotated(Vector3.Up, k * .5f) * (330 + k * 10);
+			tryAt.Y = _world.HeightAt(tryAt.X, tryAt.Z);
+			DeadRecon.Base.HomeBase.Establish(tryAt, 0, _world);
+		}
+		var home = DeadRecon.Base.HomeBase.Position!.Value;
+		_kit.Add(DeadRecon.Gear.ItemDef.Supplies, 30, quiet: true);
+		Put(home + new Vector3(6, 0, 6));
+		await Seconds(1.5);
+
+		// 1. Sling it, click: no shot, rifle back.
+		int ammo = _weapon.Ammo;
+		Key(Godot.Key.X, true); await Frames(2); Key(Godot.Key.X, false); await Frames(5);
+		GD.Print($"[handstest] after X: holstered {_walker.Holstered}, rifle visible {_weapon.Visible}");
+		Click(true); await Frames(4); Click(false); await Frames(4);
+		GD.Print($"[handstest] after a click: holstered {_walker.Holstered}, shots fired {ammo - _weapon.Ammo}");
+		Click(true); await Frames(4); Click(false); await Frames(4);
+		GD.Print($"[handstest] another click (drawn): shots fired {ammo - _weapon.Ammo}");
+		ammo = _weapon.Ammo;
+
+		// 2. Plan a tent, click to place it: a blueprint, no shot.
+		DeadRecon.Base.Structures.Current!.Plan("tent");
+		var spot = home + new Vector3(-6, 0, 5); spot.Y = _world.HeightAt(spot.X, spot.Z);
+		Put(spot + new Vector3(0, 0, 8)); await Frames(5);
+		LookAt(spot); await Frames(10);
+		GD.Print($"[handstest] planning: rifle visible {_weapon.Visible}");
+		Click(true); await Frames(4); Click(false); await Frames(4);
+		var tent = DeadRecon.Base.Structures.All.LastOrDefault(p => p.Id == "tent");
+		GD.Print($"[handstest] placed: {tent != null} at {(tent != null ? new Vector3(tent.X, 0, tent.Z).DistanceTo(spot with { Y = 0 }) : -1):0.0} m from the aim; shots fired {ammo - _weapon.Ammo}");
+		Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true }); await Frames(3);
+		Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false }); await Frames(5);
+		Input.MouseMode = Input.MouseModeEnum.Captured;
+		GD.Print($"[handstest] stopped planning: {!DeadRecon.Base.Structures.Current.Planning}, rifle visible {_weapon.Visible}");
+		await Seconds(.5);
+		await Shot("1_blueprint");
+
+		// 3. Build it yourself: hold F beside it.
+		if (tent != null)
+		{
+			Put(new Vector3(tent.X + 1.5f, 0, tent.Z + 1.5f)); await Frames(5);
+			Key(Godot.Key.F, true);
+			for (int s = 0; s < 4; s++) { await Seconds(5); GD.Print($"[handstest] building by hand: {tent.Progress * 100:0}%, holstered {_walker.Holstered}"); }
+			for (int s = 0; s < 30 && tent.Progress < 1; s++) await Seconds(2);
+			Key(Godot.Key.F, false);
+			GD.Print($"[handstest] tent {tent.Progress * 100:0}%, holstered after {_walker.Holstered}");
+			Put(new Vector3(tent.X, 0, tent.Z + 8)); await Frames(5); LookAt(new Vector3(tent.X, _world.HeightAt(tent.X, tent.Z) + 1, tent.Z)); await Seconds(.5);
+			await Shot("2_tent_built");
+		}
+
+		// 4. Recon photos: from 50 m it's too far; from 12 m it counts.
+		if (_mission.Kind == Mission.Op.Recon)
+		{
+			var desk = _mission.Desk + Vector3.Up * .6f;
+			var side = (_spawn.position - _mission.Camp) with { Y = 0 };
+			side = side.Normalized();
+			Put(_mission.Camp + side * 50); await Frames(10); LookAt(desk); await Frames(5);
+			Key(Godot.Key.F, true); await Seconds(2.5); Key(Godot.Key.F, false); await Frames(3);
+			GD.Print($"[handstest] from 50 m: {_mission.Objective()}");
+			await Shot("3_photo_far");
+			Put(_mission.Desk + side * 11); await Frames(10); LookAt(desk); await Frames(5);
+			Key(Godot.Key.F, true); await Seconds(2.5); Key(Godot.Key.F, false); await Frames(3);
+			GD.Print($"[handstest] from 11 m: {_mission.Objective()}");
+			var cam = _walker.Camera.GlobalTransform; var tod = (_mission.Desk + Vector3.Up * .6f) - cam.Origin;
+			GD.Print($"[handstest] aim dot {-cam.Basis.Z.Dot(tod.Normalized()):0.0000}, dist {tod.Length():0.0}, speed {_walker.Velocity.Length():0.00}, mouse {Input.MouseMode}");
+		}
+	}
+
 	private async Task RunEventTest(string dir)
 	{
 		try { await EventTestBody(dir); }

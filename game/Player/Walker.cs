@@ -16,6 +16,8 @@ public partial class Walker : CharacterBody3D, IDamageable
     public float SensitivityScale { get; set; } = 1;
     /// <summary>Set when a click captured the mouse; the weapon ignores the button until it's released.</summary>
     public bool FireLockedUntilRelease { get; set; }
+    /// <summary>The rifle's slung on your back (X): no shooting, no aiming. Click (or X) to take it again.</summary>
+    public bool Holstered { get; set; }
 
     public float Health { get; private set; } = MaxHealth;
     /// <summary>A saved operation coming back: how hurt you were.</summary>
@@ -231,6 +233,7 @@ public partial class Walker : CharacterBody3D, IDamageable
         else if (e is InputEventKey { Pressed: true, Echo: false } key)
         {
             if (key.PhysicalKeycode == Key.F10 && !Dead) SetFlying(!Flying);
+            if (key.PhysicalKeycode == Key.X && !Dead) { Holstered = !Holstered; FireLockedUntilRelease = true; }
             // C: hold to crouch (tapped mid-sprint it's a slide). Alt: toggle crouch.
             if (key.PhysicalKeycode == Key.C && !Dead && !Flying)
             {

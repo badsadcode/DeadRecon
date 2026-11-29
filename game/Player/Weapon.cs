@@ -159,9 +159,23 @@ public partial class Weapon : Node3D
     {
         if (!Loaded) return;
         // Down too badly to shoot: the rifle drops out of view.
-        Visible = (!Walker.Down || Walker.CanShoot) && Walker.Seat == null;   // (put away while you drive)
+        // Slung (X), or your hands are full planning a building (the click places it; R turns it).
+        bool planning = DeadRecon.Base.Structures.Current?.Planning == true;
+        bool away = Walker.Holstered || planning;
+        Visible = (!Walker.Down || Walker.CanShoot) && Walker.Seat == null && !away;   // (put away while you drive)
         float dt = (float)delta;
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
+        if (away)
+        {
+            _aim = 0; Walker.Aiming = false; _scope.Visible = false;
+            Walker.Camera.Fov = HipFov; Walker.SensitivityScale = 1;
+            bool pull = Input.IsMouseButtonPressed(MouseButton.Left);
+            // Clicking with the rifle slung takes it back (the click doesn't shoot).
+            if (!planning && captured && pull && !_triggerWasDown) { Walker.Holstered = false; Walker.FireLockedUntilRelease = true; }
+            _triggerWasDown = pull;
+            if (planning) Walker.FireLockedUntilRelease = true;
+            return;
+        }
         bool wantAim = _forceAim || (captured && Input.IsMouseButtonPressed(MouseButton.Right) && !Reloading);
         _aim = Mathf.MoveToward(_aim, wantAim ? 1 : 0, dt * AimSpeed * (wantAim ? 1 : 1.3f));
         float ease = _aim * _aim * (3 - 2 * _aim);

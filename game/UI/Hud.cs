@@ -268,6 +268,7 @@ public partial class Hud : Control
             if (fill > 0) DrawRect(new Rect2(seg.Position, new Vector2(22 * fill, 9)), segCol);
         }
         string stance = Player.Flying ? "flying" : Player.Crouching ? "crouched" : Player.Running ? "running" : "standing";
+        if (Player.Holstered) stance += "  ·  rifle slung (X)";
         if (UiArt.Hud("stance_standing") != null)
         {
             var at = hp + new Vector2(0, -17);

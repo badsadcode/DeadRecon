@@ -31,7 +31,7 @@ public partial class Mission
         [Op.Cache] = new("Blow up a supply cache", 7, true, CampWhere, "Their supply cache: ammunition, fuel, canned peaches. Plant a charge on it, then be elsewhere when it goes up. Loud. Very satisfying."),
         [Op.Officer] = new("Take out an officer", 6, true, CampWhere, "An officer is visiting one of their camps, mostly to shout at people. He sits by the radio desk. He doesn't get to leave."),
         [Op.Prisoner] = new("Rescue a prisoner", 8, true, CampWhere, "One of ours is in a bamboo cage at their camp. Pick the lock, then bring him home. He walks slower than you. He also complains."),
-        [Op.Recon] = new("Photo recon", 5, true, CampWhere, "Photograph their camp: the radio, a tent, the fire. Nothing to shoot, and better if nobody ever knows you were there (bonus for no alarm)."),
+        [Op.Recon] = new("Photo recon", 5, true, CampWhere, "Photograph their camp up close: the radio's dials, the crates' markings, a sentry's face. Nothing to shoot, and better if nobody ever knows you were there (bonus for no alarm)."),
         [Op.Eavesdrop] = new("Eavesdrop", 6, true, CampWhere, "Sit within 25 m of their radio for a minute while they chat. Hold still while the patrols walk past. If they spot you, they stop talking."),
         [Op.Mast] = new("Radio mast", 6, true, CampWhere, "Blow up their radio mast. No mast, no calling for help: bring it down before the alarm and nobody comes to their rescue."),
         [Op.Fuel] = new("Fuel dump", 8, true, CampWhere, "A fuel dump. An enormous bang that wakes the whole valley, and the valley sends people to look. Have a way out."),
@@ -413,16 +413,25 @@ public partial class Mission
         switch (Kind)
         {
             case Op.Recon:
+            {
+                var radio = new Vector3(_desk.X, _deskTop + .25f, _desk.Z);
+                var tent = _tents.Count > 0 ? _tents[^1] + Vector3.Up * .6f : Camp + Vector3.Up;
+                var fire = _firePos + Vector3.Up * .4f;
+                var crates = _lootPos + Vector3.Up * .4f;
+                // Their sentry's face: whoever's standing nearest the radio desk, wherever he's wandered.
+                Vector3 Face() => Guards.Take(_campGuards).Where(g => IsInstanceValid(g) && g.State != Guard.Mood.Dead)
+                    .OrderBy(g => g.GlobalPosition.DistanceTo(_desk)).Select(g => g.GlobalPosition + Vector3.Up * 1.6f).DefaultIfEmpty(radio).First();
                 yield return new Photograph
                 {
                     Sights = new()
                     {
-                        ("their radio", new Vector3(_desk.X, _deskTop + .25f, _desk.Z)),
-                        ("a tent", _tents.Count > 0 ? _tents[0] + Vector3.Up * .6f : Camp + Vector3.Up),
-                        ("the campfire", _firePos + Vector3.Up * .4f),
-                        ("the supply crates", _lootPos + Vector3.Up * .4f),
+                        ("the radio's dials", () => radio, 15),
+                        ("the supply crates' markings", () => crates, 18),
+                        ("a sentry's face", Face, 25),
+                        ("a tent", () => tent, 40),
                     },
                 };
+            }
                 yield return new GetOut();
                 break;
             case Op.Eavesdrop:
@@ -610,7 +619,7 @@ public partial class Mission
         Op.Cache => $"Their supply cache at {where}: ammunition, fuel, canned peaches. Plant a charge on it (hold F), then be somewhere else when it goes.",
         Op.Officer => $"An officer is visiting {where}. Mostly to shout at people. He's the one by the radio desk. He doesn't leave.",
         Op.Prisoner => $"{_prisonerName} was taken two days ago and is being kept in a bamboo cage at {where}. Pick the lock (hold F) and bring him out.",
-        Op.Recon => $"Photograph {where}: their radio, a tent, the fire, the crates. Look at each, hold F. Better if nobody ever knows you were there (bonus pay for no alarm).",
+        Op.Recon => $"Photograph {where}, close enough to be useful: the radio's dials (within 15 m), the markings on their crates (18 m), a sentry's face (25 m), a tent (40 m). Aim, hold still, hold F. Better if nobody ever knows you were there (bonus pay for no alarm).",
         Op.Eavesdrop => $"Their radio at {where} chatters all day. Get within 25 m of it and listen for a minute. If they spot you, they stop talking.",
         Op.Mast => $"A radio mast at {where}. Bring it down (hold F, then run) and the camp can't call for help. Do it before the alarm.",
         Op.Fuel => $"A fuel dump at {where}. When it goes, the whole valley will hear, and come to see. Plant the charge and have a way out.",

@@ -54,7 +54,7 @@ public partial class Structures : Node3D
     private Node3D? _ghost;
     private float _ghostYaw;
     private bool _ghostOk;
-    private bool _rWas, _fWas, _clickWas;
+    private bool _rWas, _fWas, _clickWas, _sungForWork;
 
     public static List<Placed> All => HomeBase.Saved?.Structures ?? new List<Placed>();
     public static int Stores { get => HomeBase.Saved?.Stores ?? 0; set { if (HomeBase.Saved is { } s) s.Stores = value; } }
@@ -117,7 +117,6 @@ public partial class Structures : Node3D
         bool clear = All.All(p => new Vector2(p.X - at.X, p.Z - at.Z).Length() > Catalogue.GetValueOrDefault(p.Id)?.Radius + def.Radius - .8f || def.Kind == "wall");
         int have = Supplies();
         _ghostOk = inside && clear && have >= def.Cost;
-        foreach (var mi in RifleBuilder.FindAll<GeometryInstance3D>(_ghost)) mi.Transparency = .55f;
         SetGhostColour(_ghostOk ? new Color(.4f, .8f, 1f) : new Color(1f, .35f, .3f));
         Hud.Prompt(!inside ? $"Too far from the radio (the camp is {campRadius:0} m across... well, wide)" : !clear ? "Something's already there"
                  : have < def.Cost ? $"{def.Name}: needs {def.Cost} building supplies, you carry {have}" : $"Click: place {def.Name} ({def.Cost} supplies)   R: turn   Esc: stop");
@@ -151,10 +150,20 @@ public partial class Structures : Node3D
 
     public static float CampRadius() => 14 + 2.5f * All.Count(p => p.Progress >= 1);
 
-    private void SetGhostColour(Color c)
+    private void SetGhostColour(Color c) => Blueprint(_ghost!, c, .55f);
+
+    /// <summary>The blueprint look: see-through, tinted, and glowing a little so it shows up in the jungle's
+    /// shade (a plain tint at 40% vanished against the green).</summary>
+    private static void Blueprint(Node3D n, Color c, float alpha)
     {
-        foreach (var mi in RifleBuilder.FindAll<MeshInstance3D>(_ghost!))
-            if (mi.MaterialOverride is StandardMaterial3D m) m.AlbedoColor = new Color(c, .45f);
+        foreach (var mi in RifleBuilder.FindAll<MeshInstance3D>(n))
+            if (mi.MaterialOverride is StandardMaterial3D m)
+            {
+                m.AlbedoColor = new Color(c, alpha);
+                m.EmissionEnabled = true; m.Emission = c; m.EmissionEnergyMultiplier = .45f;
+                m.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                m.ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel;
+            }
     }
 
     /// <summary>What you can build with: the camp stores plus what you're carrying.</summary>
@@ -180,22 +189,33 @@ public partial class Structures : Node3D
 
     private void Work(float dt)
     {
-        var site = All.FirstOrDefault(p => p.Progress < 1);
-        if (site == null || !Catalogue.TryGetValue(site.Id, out var def)) return;
-        var at = new Vector3(site.X, 0, site.Z);
         float hours = dt * 24 / ((TimeOfDay.Current?.DayMinutes ?? 48) * 60);
+        // You: whichever blueprint you're standing at. Builders: the oldest one.
+        var mine = Planning || Player.Dead ? null : All.Where(p => p.Progress < 1 && Catalogue.ContainsKey(p.Id))
+            .Where(p => new Vector2(Player.GlobalPosition.X - p.X, Player.GlobalPosition.Z - p.Z).Length() < Catalogue[p.Id].Radius + 1.8f)
+            .OrderBy(p => new Vector2(Player.GlobalPosition.X - p.X, Player.GlobalPosition.Z - p.Z).Length()).FirstOrDefault();
+        var oldest = All.FirstOrDefault(p => p.Progress < 1);
+        foreach (var site in new[] { mine, oldest }.Where(s => s != null).Distinct())
+            WorkOn(site!, hours, site == mine, site == oldest);
+    }
+
+    private void WorkOn(Placed site, float hours, bool you, bool crew)
+    {
+        if (!Catalogue.TryGetValue(site.Id, out var def)) return;
+        var at = new Vector3(site.X, 0, site.Z);
         // Soldiers on building duty, standing at the site.
-        int working = Comrade.All.Count(c => c.Task == "build" && c.Orders == Comrade.Order.Base && !c.Dead && !c.Down && new Vector2(c.GlobalPosition.X - at.X, c.GlobalPosition.Z - at.Z).Length() < def.Radius + 1.5f);
-        // You, holding F at it.
-        bool f = Input.IsPhysicalKeyPressed(Key.F);
-        bool near = new Vector2(Player.GlobalPosition.X - at.X, Player.GlobalPosition.Z - at.Z).Length() < def.Radius + 1.5f && !Player.Dead && !Planning;
-        if (near) Hud.Prompt($"{def.Name}: {site.Progress * 100:0}% built{(working > 0 ? $" ({working} working)" : "")}   ·   hold F to help");
-        float rate = working + (near && f ? 1.5f : 0);
+        int working = !crew ? 0 : Comrade.All.Count(c => c.Task == "build" && c.Orders == Comrade.Order.Base && !c.Dead && !c.Down && new Vector2(c.GlobalPosition.X - at.X, c.GlobalPosition.Z - at.Z).Length() < def.Radius + 1.5f);
+        // You, holding F at it (your hands are free for it: the rifle goes on your back).
+        bool f = you && Input.IsPhysicalKeyPressed(Key.F) && Input.MouseMode == Input.MouseModeEnum.Captured;
+        if (you) Hud.Prompt($"{def.Name}: {site.Progress * 100:0}% built{(working > 0 ? $" ({working} working)" : "")}   ·   hold F to build it");
+        if (f && !Player.Holstered) { Player.Holstered = true; _sungForWork = true; }
+        float rate = working + (f ? 3f : 0);
         if (rate <= 0) return;
         site.Progress = Math.Min(1, site.Progress + hours * rate / def.Hours * 2);   // x2: a tent takes one builder ~45 s, a watchtower ~2-3 minutes
         if (_nodes.TryGetValue(site, out var n) && n.GetNodeOrNull<Label3D>("Progress") is { } label) label.Text = $"{def.Name.ToUpper()}  {site.Progress * 100:0}%";
         if (site.Progress >= 1)
         {
+            if (_sungForWork) { Player.Holstered = false; _sungForWork = false; }
             GD.Print($"[build] {def.Id} finished");
             Hud.Toast($"{def.Name} finished");
             Show(site);
@@ -217,12 +237,11 @@ public partial class Structures : Node3D
         n.Rotation = new Vector3(0, p.Yaw, 0);
         if (!done)
         {
-            foreach (var mi in RifleBuilder.FindAll<GeometryInstance3D>(n)) mi.Transparency = .6f;
-            foreach (var mi in RifleBuilder.FindAll<MeshInstance3D>(n)) if (mi.MaterialOverride is StandardMaterial3D m) m.AlbedoColor = new Color(.45f, .7f, 1f, .4f);
+            Blueprint(n, new Color(.45f, .75f, 1f), .5f);
             n.AddChild(new Label3D
             {
-                Name = "Progress", Text = $"{def.Name.ToUpper()}  {p.Progress * 100:0}%", FontSize = 30, OutlineSize = 8, PixelSize = .0008f, FixedSize = true,
-                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Position = new Vector3(0, 2.6f, 0), Modulate = new Color(.6f, .85f, 1f),
+                Name = "Progress", Text = $"{def.Name.ToUpper()}  {p.Progress * 100:0}%", FontSize = 34, OutlineSize = 10, PixelSize = .0008f, FixedSize = true,
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Position = new Vector3(0, 2.6f, 0), Modulate = new Color(.7f, .9f, 1f), NoDepthTest = true,
             });
         }
         _nodes[p] = n;
