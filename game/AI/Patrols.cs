@@ -51,6 +51,8 @@ public partial class Patrols : Node
         public int Size;
         public readonly List<Guard> Guards = new();
         public bool Real => Guards.Count > 0;
+        public bool HasDog;
+        public DeadRecon.People.Animal? Dog;
     }
 
     private readonly Dictionary<int, Garrison> _garrisons = new();
@@ -83,7 +85,7 @@ public partial class Patrols : Node
             var route = new List<Vector3>();
             for (int k = 0; k < road.Points.Length; k += 4) route.Add(road.Points[k]);
             if (route[^1] != road.Points[^1]) route.Add(road.Points[^1]);
-            var p = new Patrol { Route = route, At = _rng.RandfRange(0, route.Count - 1), Back = _rng.Randf() < .5f, Size = _rng.RandiRange(2, 3) };
+            var p = new Patrol { Route = route, At = _rng.RandfRange(0, route.Count - 1), Back = _rng.Randf() < .5f, Size = _rng.RandiRange(2, 3), HasDog = _rng.Randf() < .35f };
             // Not right on top of you when it starts.
             if (Pos(p).DistanceTo(awayFrom) < SpawnDistance + 100 && tries < 9) continue;
             _patrols.Add(p);
@@ -150,6 +152,7 @@ public partial class Patrols : Node
                 if (p.Guards.All(x => !IsInstanceValid(x) || Flat(x.GlobalPosition - me) > FreeDistance))
                 {
                     foreach (var x in p.Guards) if (IsInstanceValid(x)) Despawn(x);
+                    if (p.Dog != null && IsInstanceValid(p.Dog)) p.Dog.QueueFree();
                     _patrols.Remove(p);
                     _reinforcements.Add(240);
                 }
@@ -164,6 +167,8 @@ public partial class Patrols : Node
                 p.Size = alive.Count;
                 foreach (var x in p.Guards) if (IsInstanceValid(x)) Despawn(x);
                 p.Guards.Clear();
+                if (p.Dog != null && IsInstanceValid(p.Dog)) { if (p.Dog.Dead) p.HasDog = false; p.Dog.QueueFree(); }
+                p.Dog = null;
             }
         }
         // A lost patrol is replaced about four minutes later, somewhere you aren't.
@@ -200,6 +205,12 @@ public partial class Patrols : Node
             var at = Pos(p) - dir * (k * 4.5f);
             int start = Math.Clamp(idx + (p.Back ? -1 : 1), 0, p.Route.Count - 1);
             p.Guards.Add(Spawn(at, false, x => { x.Route = p.Route; x.RouteStart = start; x.RouteBackwards = p.Back; }));
+        }
+        // Its dog trots ahead of the first man.
+        if (p.HasDog && DeadRecon.People.Wildlife.Current is { } zoo && zoo.CampDog(Pos(p) + dir * 3, (int)(p.At * 1000)) is { } dog)
+        {
+            dog.Handler = p.Guards[0]; dog.Name2 = "the patrol's dog";
+            p.Dog = dog;
         }
     }
 

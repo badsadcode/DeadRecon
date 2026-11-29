@@ -316,6 +316,11 @@ Each step is playable on its own.
    18 real minutes). One or two bonus objectives that fit the job: no alarm (not on loud jobs), nobody dies, the
    hidden stash, an officer's briefcase on one of the guards, home before dark. Paid as extra supplies; the debrief
    ticks them off. Not yet: a sniper tower, a machine-gun nest, "go light".
-8. **Enemy upgrade 2:** pairs that cover and move, suppression, torches and flares at night.
+8. **Enemy upgrade 2:** pairs that cover and move, suppression, torches and flares at night. **Done (2026-11-29):** `game/AI/Guard.Tactics.cs`. Suppression: shots (yours
+   and your squad's) passing within 3 m pin a guard (no peeking, aim x0.25 at full), fading in ~5 s. Pairs: in a fight
+   one guard at a time moves up to a tree at least 4 m closer while the others lean out and fire at your last
+   position. Searchers of the same spot spread 7 m apart in a line. Night: torches (their beam lights you up for
+   them; you see them coming) and one flare per contact (a minute apart) lighting 55 m round your position for ~28 s.
+   Patrol dogs: about a third of road patrols walk with one, ranging ahead of the first man.
 9. **Chains:** The Colonel, The Rice Tax, The Pilot.
 10. Later: vehicles, bridges, grenades, the market town, co-op.

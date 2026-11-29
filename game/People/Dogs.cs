@@ -50,6 +50,8 @@ public partial class Animal
 {
     /// <summary>An army dog's camp: he roams round it, and goes back to it.</summary>
     public Vector3 Post;
+    /// <summary>A patrol dog's handler: his post walks with him.</summary>
+    public Guard? Handler;
     public string Name2 = "";
     private enum Dog { Idle, Alarm, Tracking, Lost }
     private Dog _dog = Dog.Idle;
@@ -77,6 +79,16 @@ public partial class Animal
             case Dog.Idle:
             {
                 if (smells) { Alarm(); break; }
+                if (Handler is { } h && IsInstanceValid(h) && h.State != Guard.Mood.Dead)
+                {
+                    // Ranging a few metres ahead of his handler.
+                    Post = h.GlobalPosition;
+                    var ahead = h.GlobalPosition - h.GlobalTransform.Basis.Z * 4;
+                    float dd = GlobalPosition.DistanceTo(ahead);
+                    _goal = ahead; _speed = dd > 6 ? Def.Run * .6f : dd > 1.5f ? Def.Walk * 1.6f : 0;
+                    Move(dt);
+                    return true;
+                }
                 // The camp's searching for someone: put his nose to the ground, from the freshest scent near him.
                 if (Guard.All.Exists(g => g.State == Guard.Mood.Search && g.GlobalPosition.DistanceTo(Post) < 80))
                 {

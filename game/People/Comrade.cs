@@ -311,6 +311,7 @@ public partial class Comrade : CharacterBody3D, IDamageable
         var target = foe.GlobalPosition + Vector3.Up * 1.25f;
         float dist = Eye.DistanceTo(target);
         float chance = Math.Clamp(.6f * (1 - dist / Range) + .15f, .08f, .65f) * (def.AimSpread < .001f ? 1.15f : 1);
+        Guard.ShotPassed(Eye, (target - Eye).Normalized() , dist + 30);   // covering fire: it keeps their heads down
         if (_rng.Randf() < chance)
         {
             Effects.Tracer(this, muzzle, target, enemy: false);

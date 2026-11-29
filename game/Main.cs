@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest"));
 		DeadRecon.People.Support.Persist = !testing;   // tests neither read nor write your saved villages
 		DeadRecon.People.Support.Load(_world.Name);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -415,6 +415,7 @@ public partial class Main : Node3D
 		if (Arg("moraletest", "") != "") _ = RunMoraleTest(Arg("moraletest", ""));
 		if (Arg("windtest", "") != "") _ = RunWindTest(Arg("windtest", ""));
 		if (Arg("dogtest", "") != "") _ = RunDogTest(Arg("dogtest", ""));
+		if (Arg("tacticstest", "") != "") _ = RunTacticsTest(Arg("tacticstest", ""));
 		string sbTest = Arg("squadbasetest", "");
 		if (sbTest != "") _ = RunSquadBaseTest(sbTest);
 		string opTest = Arg("optest", "");
@@ -1576,6 +1577,81 @@ public partial class Main : Node3D
 		GD.Print($"[dogtest] Sausage {pet?.GlobalPosition.DistanceTo(_walker.GlobalPosition):0.0} m from you");
 		cam.GlobalPosition = _walker.GlobalPosition + new Vector3(0, 1.4f, 0) - side * 2.5f; cam.LookAt(pet!.GlobalPosition + Vector3.Up * .3f); cam.MakeCurrent();
 		await Shot("2_sausage");
+		GetTree().Quit();
+	}
+
+	/// <summary>Enemy upgrade 2: a fight at ~45 m (do they move up in turns?), your shots cracking past one (pinned?),
+	/// you vanish (do they search in a line?), night (torches, a flare), a dog walking with its handler.</summary>
+	private async Task RunTacticsTest(string dir)
+	{
+		Directory.CreateDirectory(dir);
+		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		async Task Seconds(double t) => await ToSignal(GetTree().CreateTimer(t), SceneTreeTimer.SignalName.Timeout);
+		async Task Shot(string name)
+		{
+			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+			GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+		}
+		_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+		_time.Frozen = true; _time.Hour = 10;
+		_walker.Invulnerable = true;
+		for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+		var camp = _mission.Camp;
+		_walker.SetFlying(true); _walker.GlobalPosition = camp + Vector3.Up * 20;
+		for (int f = 0; f < 1500 && (_trees.Pending > 0 || !_terrain.Settled || !_terrain.HasCollisionAt(camp)); f++) await Frames(1);
+		// A bigger camp for this: three more.
+		for (int k = 0; k < 3; k++) { var g = _mission.SpawnGuard!(camp + new Vector3(-4 + k * 3, 0, -3), false, null); _mission.Guards.Add(g); }
+		await Frames(10);
+		var gs = _mission.Guards.ToList();
+		// 1. A fight from 45 m: everyone alerted at you.
+		var you = camp + new Vector3(45, 0, 6);
+		_walker.SetFlying(false); _walker.GlobalPosition = you with { Y = _world.HeightAt(you.X, you.Z) + .2f };
+		foreach (var g in gs) g.Respond(_walker.GlobalPosition);
+		await Seconds(3);
+		float before = gs.Average(g => g.GlobalPosition.DistanceTo(_walker.GlobalPosition));
+		await Seconds(22);
+		float after = gs.Where(g => g.State != Guard.Mood.Dead).Average(g => g.GlobalPosition.DistanceTo(_walker.GlobalPosition));
+		GD.Print($"[tactics] 25 s of fighting: average distance {before:0} -> {after:0} m; states {string.Join(", ", gs.Select(g => g.State))}");
+		// 2. Pin one: shots cracking past him, two a second for 4 s.
+		var target = gs.Where(g => g.State == Guard.Mood.Alert).OrderBy(g => g.GlobalPosition.DistanceTo(_walker.GlobalPosition)).First();
+		for (int k = 0; k < 8; k++)
+		{
+			var eye = _walker.Camera.GlobalPosition; var aim = target.GlobalPosition + Vector3.Up * 1.2f + new Vector3(1.4f, .5f, 0);
+			Guard.ShotPassed(eye, (aim - eye).Normalized());
+			await Seconds(.5);
+		}
+		GD.Print($"[tactics] pinned? suppressed {target.Suppressed:0.00}, morale {target.Morale:0.00}");
+		await Seconds(8);
+		GD.Print($"[tactics] 8 s later: suppressed {target.Suppressed:0.00}");
+		// 3. You vanish: do they search in a line?
+		_walker.SetFlying(true); _walker.GlobalPosition = _walker.GlobalPosition + new Vector3(0, 60, 0);
+		await Seconds(14);
+		GD.Print($"[tactics] after you vanish: {string.Join(", ", gs.Select(g => g.State))}");
+		// 4. Night: torches, and a fresh contact sends up a flare.
+		_time.Hour = 23;
+		foreach (var g in gs) g.Forget();
+		_walker.SetFlying(false);
+		var near = camp + new Vector3(20, 0, 20); _walker.GlobalPosition = near with { Y = _world.HeightAt(near.X, near.Z) + .2f };
+		await Seconds(2);
+		gs.First(g => g.State != Guard.Mood.Dead).Respond(_walker.GlobalPosition);
+		await Seconds(4);
+		var cam = new Camera3D { Fov = 65 }; AddChild(cam);
+		var eyeN = near + (near - camp).Normalized() * 6; eyeN.Y = _world.HeightAt(eyeN.X, eyeN.Z) + 1.7f;
+		cam.GlobalPosition = eyeN; var lookAt = camp; lookAt.Y = _world.HeightAt(camp.X, camp.Z) + .5f; cam.LookAt(new Vector3(lookAt.X, Math.Min(lookAt.Y, eyeN.Y - 1), lookAt.Z)); cam.MakeCurrent();
+		await Shot("night");
+		var torches = GetTree().Root.FindChildren("*", nameof(SpotLight3D), true, false).OfType<SpotLight3D>().Count(l => l.IsVisibleInTree());
+		var flares = GetTree().Root.FindChildren("*", nameof(OmniLight3D), true, false).OfType<OmniLight3D>().Where(l => l.OmniRange >= 70).Select(l => $"{l.LightEnergy:0.0} at {l.GlobalPosition.Y - _world.HeightAt(l.GlobalPosition.X, l.GlobalPosition.Z):0} m up");
+		GD.Print($"[tactics] night: darkness {TimeOfDay.Current?.Darkness:0.00}; torches lit {torches}; flare burning {Guard.FlareLeft:0} s ({string.Join(", ", flares)})");
+		_walker.Camera.MakeCurrent();
+		// 5. A dog walking with its handler.
+		_time.Hour = 10;
+		var handler = gs.First(g => g.State != Guard.Mood.Dead);
+		handler.Forget();
+		var dog = _wildlife!.CampDog(handler.GlobalPosition + new Vector3(3, 0, 0), 99)!;
+		dog.Handler = handler;
+		_walker.SetFlying(true); _walker.GlobalPosition = camp + new Vector3(0, 80, 0);
+		await Seconds(10);
+		GD.Print($"[tactics] the dog is {dog.GlobalPosition.DistanceTo(handler.GlobalPosition):0.0} m from its handler (who walked {handler.GlobalPosition.DistanceTo(camp):0} m from camp)");
 		GetTree().Quit();
 	}
 

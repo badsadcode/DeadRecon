@@ -138,6 +138,10 @@ public partial class Guard : CharacterBody3D, IDamageable
         ["tree"] = new[] { "Did a tree just... fall over? By itself?", "TIMBER! ...wait. Who said that?", "The jungle is falling apart. Like my career.",
                            "Trees don't just DO that." },
         ["squashed"] = new[] { "...a TREE? Seriously?", "...killed by... forestry..." },
+        ["pinned"] = new[] { "I'm pinned! I'm PINNED!", "Can't get my head up!", "They've got us pinned down!" },
+        ["moving"] = new[] { "Moving up!", "Cover me, I'm going!", "Going to the next tree! Watch me go!" },
+        ["covering"] = new[] { "Covering!", "Go, go! I've got you!", "Keep his head down!" },
+        ["flare"] = new[] { "FLARE! Light it up!", "Let's see you now!", "Flare up! Eyes open!" },
         ["fallback"] = new[] { "Fall back! FALL BACK!", "Nope. Nope nope nope.", "I'm not paid enough for THIS!", "Regrouping! Very far away!" },
         ["surrender"] = new[] { "Don't shoot! DON'T SHOOT!", "I give up! I give up! Look, hands!", "Okay! Okay! I'm out! I was never in!" },
         ["handsup"] = new[] { "...oh. Oh no.", "Alright, alright! Hands. See? Hands.", "Don't tell the sergeant." },
@@ -195,6 +199,7 @@ public partial class Guard : CharacterBody3D, IDamageable
         HandsUpPrompt();
 
         _stateTime += dt;
+        TacticsTick(dt);
         Perceive(dt);
         var (goal, speed, look) = Think(dt);
         Move(goal, speed, look, dt);
@@ -213,7 +218,7 @@ public partial class Guard : CharacterBody3D, IDamageable
         float dist = to.Length();
         bool alert = State is Mood.Alert or Mood.Search;
         // Rain and darkness hide you; a lit weapon light undoes the darkness part.
-        float sight = Target.Lit ? 1 - .4f * (Weather.Current?.Intensity ?? 0) : Weather.Current?.SightFactor ?? 1;
+        float sight = Target.Lit || PlayerLitForMe(eye) ? 1 - .4f * (Weather.Current?.Intensity ?? 0) : Weather.Current?.SightFactor ?? 1;
         float range = (alert ? AlertViewRange : ViewRange) * sight * DeadRecon.UI.Settings.GuardSight;
         var forward = -GlobalTransform.Basis.Z;
         float cos = forward.Dot(to / Math.Max(dist, .01f));
@@ -253,7 +258,8 @@ public partial class Guard : CharacterBody3D, IDamageable
     /// The best spot within 16 m behind a trunk (as seen from where the player was last seen), not much closer to
     /// the player than he is now; null if there's no tree worth hiding behind.
     /// </summary>
-    private Vector3? FindCover()
+    /// <summary>A tree to fight from. <paramref name="advance"/>: one at least 4 m closer to you (moving up).</summary>
+    private Vector3? FindCover(bool advance = false)
     {
         var here = GlobalPosition;
         var threat = _lastKnown + Vector3.Up * 1.3f;
@@ -269,6 +275,7 @@ public partial class Guard : CharacterBody3D, IDamageable
             var spot = trunk + away * (t.TrunkRadius + .55f);
             spot.Y = World.HeightAt(spot.X, spot.Z);
             if (!Foliage.Blocked(spot + Vector3.Up * EyeHeight, threat, t)) continue;
+            if (advance && (Flat(_lastKnown - spot) > Flat(_lastKnown - here) - 4 || Flat(spot - here) < 4)) continue;
             float cost = Flat(spot - here) + Math.Max(0, Flat(_lastKnown - here) - Flat(_lastKnown - spot)) * 1.5f;
             if (cost < best) { best = cost; pick = spot; }
         }
@@ -413,6 +420,13 @@ public partial class Guard : CharacterBody3D, IDamageable
                 if (_cover is { } spot)
                 {
                     if (Flat(here - spot) > .9f && !_peeking) return (spot, RunSpeed, Target.GlobalPosition);
+                    if (Bounding) BoundDone();
+                    // Pinned: stay behind the tree.
+                    if (Suppressed > .6f) { _peeking = false; _coverTimer = Math.Max(_coverTimer, .5f); return (spot, InvestigateSpeed, _lastKnown); }
+                    if (!_peeking) MaybeBound(dt, here);
+                    if (Bounding) return (_cover.Value, RunSpeed, null);
+                    // A friend is moving up: lean out and keep the enemy's head down.
+                    if (Covering && !_peeking) { _peeking = true; _peekSpot = PeekSpot(spot); _coverTimer = _rng.RandfRange(1.4f, 2.4f); }
                     _coverTimer -= dt;
                     if (_coverTimer <= 0)
                     {
@@ -428,7 +442,7 @@ public partial class Guard : CharacterBody3D, IDamageable
                             _cooldown -= dt;
                             if (_reaction <= 0 && _cooldown <= 0) Shoot();
                         }
-                        else if (_sinceSeen < 5)
+                        else if (_sinceSeen < 5 || Covering)
                         {
                             // Can't see you, knows where you were: keep your head down.
                             _cooldown -= dt;
@@ -493,7 +507,7 @@ public partial class Guard : CharacterBody3D, IDamageable
         if (fresh) TimesAlerted++;
         Suspicion = 1;
         Enter(Mood.Alert, fresh ? "alert" : null);
-        if (fresh) { _reaction = ReactionTime; _cooldown = 0; _burst = 0; _warningShots = 3; _cover = null; _peeking = false; RaiseAlarm(); PlanFlank(); }
+        if (fresh) { _reaction = ReactionTime; _cooldown = 0; _burst = 0; _warningShots = 3; _cover = null; _peeking = false; RaiseAlarm(); PlanFlank(); MaybeFlare(); }
     }
 
     /// <summary>
@@ -908,6 +922,14 @@ public partial class Guard : CharacterBody3D, IDamageable
             n++;
         }
         _lastVel = Vector3.Zero;
+        // Several searchers: side by side, a line through the ferns.
+        var offset = LineOffset();
+        if (offset != Vector3.Zero)
+        {
+            var plan = _searchPlan.ToArray(); _searchPlan.Clear();
+            foreach (var p in plan) _searchPlan.Enqueue(p + offset);
+            GD.Print($"[guard] {Name} searches in line, {offset.Length():0} m to the side");
+        }
         PickSearchPoint();
     }
 
@@ -1058,6 +1080,7 @@ public partial class Guard : CharacterBody3D, IDamageable
         if (Target.Running) chance *= .5f;
         else if (Target.Velocity.LengthSquared() > .5f) chance *= .75f;
         if (Target.Crouching) chance *= .8f;
+        chance *= 1 - .75f * Suppressed;   // bullets cracking past ruin your aim
         // A trunk between us takes the bullet, hit or miss: hiding behind a tree works.
         var from = _muzzle?.GlobalPosition ?? eye;
         if (Foliage.RaycastTrunk(eye, Target.Chest) is { } wood)

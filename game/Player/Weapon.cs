@@ -327,6 +327,7 @@ public partial class Weapon : Node3D
         dir = dir.Rotated(cam.Basis.X, DeadRecon.Combat.Ballistics.ZeroAngle(100));
         var muzzle = Scoped || _muzzle == null ? cam.Origin - cam.Basis.Y * .06f + dir * .4f : _muzzle.GlobalPosition;
         var origin = cam.Origin;
+        DeadRecon.AI.Guard.ShotPassed(origin, dir);
         if (DeadRecon.Combat.Ballistics.Current is not { } ballistics) return;
         ballistics.Fire(origin, dir, muzzle, Walker.GetRid(), hit => Land(hit, origin, dir));
         // Shotguns: the rest of the pellets, in a cone round the first.
