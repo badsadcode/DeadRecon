@@ -52,6 +52,9 @@ public partial class Patrols : Node
         public readonly List<Guard> Guards = new();
         public bool Real => Guards.Count > 0;
         public bool HasDog;
+        /// <summary>A patrol with wheels: they drive the road in a jeep (docs/VEHICLES_PLAN.md, phase 2).</summary>
+        public bool Motor;
+        public DeadRecon.Vehicles.Jeep? Jeep;
         public DeadRecon.People.Animal? Dog;
     }
 
@@ -85,7 +88,8 @@ public partial class Patrols : Node
             var route = new List<Vector3>();
             for (int k = 0; k < road.Points.Length; k += 4) route.Add(road.Points[k]);
             if (route[^1] != road.Points[^1]) route.Add(road.Points[^1]);
-            var p = new Patrol { Route = route, At = _rng.RandfRange(0, route.Count - 1), Back = _rng.Randf() < .5f, Size = _rng.RandiRange(2, 3), HasDog = _rng.Randf() < .35f };
+            var p = new Patrol { Route = route, At = _rng.RandfRange(0, route.Count - 1), Back = _rng.Randf() < .5f, Size = _rng.RandiRange(2, 3) };
+            if (_rng.Randf() < .3f) p.Motor = true; else p.HasDog = _rng.Randf() < .35f;
             // Not right on top of you when it starts.
             if (Pos(p).DistanceTo(awayFrom) < SpawnDistance + 100 && tries < 9) continue;
             _patrols.Add(p);
@@ -108,7 +112,7 @@ public partial class Patrols : Node
             if (p.Pause > 0) { p.Pause -= dt; continue; }
             int i = Math.Clamp((int)p.At, 0, p.Route.Count - 2);
             float seg = Math.Max(1, p.Route[i].DistanceTo(p.Route[i + 1]));
-            p.At += (p.Back ? -1 : 1) * Walk * dt / seg;
+            p.At += (p.Back ? -1 : 1) * (p.Motor ? Walk * 6 : Walk) * dt / seg;   // (a jeep: ~28 km/h with the stops)
             if (p.At <= 0 || p.At >= p.Route.Count - 1) { p.At = Math.Clamp(p.At, 0, p.Route.Count - 1); p.Back = !p.Back; p.Pause = _rng.RandfRange(8, 14); }
         }
 
@@ -162,10 +166,12 @@ public partial class Patrols : Node
             if (Flat(lead.GlobalPosition - me) > FreeDistance && alive.All(x => x.State == Guard.Mood.Patrol))
             {
                 // Back to being a dot on a road.
-                p.At = lead.RouteIndex;
-                p.Back = lead.RouteGoingBack;
+                p.At = p.Jeep != null && IsInstanceValid(p.Jeep) ? p.Jeep.RouteIndex : lead.RouteIndex;
+                p.Back = p.Jeep != null && IsInstanceValid(p.Jeep) ? p.Jeep.RouteBack : lead.RouteGoingBack;
+                if (p.Jeep != null && IsInstanceValid(p.Jeep)) { if (p.Jeep.Wrecked) p.Motor = false; p.Jeep.QueueFree(); }
+                p.Jeep = null;
                 p.Size = alive.Count;
-                foreach (var x in p.Guards) if (IsInstanceValid(x)) Despawn(x);
+                foreach (var x in p.Guards) if (IsInstanceValid(x)) { x.Riding?.Unseat(x); Despawn(x); }
                 p.Guards.Clear();
                 if (p.Dog != null && IsInstanceValid(p.Dog)) { if (p.Dog.Dead) p.HasDog = false; p.Dog.QueueFree(); }
                 p.Dog = null;
@@ -192,6 +198,29 @@ public partial class Patrols : Node
         }
     }
 
+    /// <summary>A motorised patrol comes into range: a jeep on the road, its men in the seats, driving on.</summary>
+    private bool MusterJeep(Patrol p, int idx, Vector3 dir)
+    {
+        var at = Pos(p);
+        var first = Spawn(at + Vector3.Up * 2, false, x => { x.Route = p.Route; x.RouteStart = idx; x.RouteBackwards = p.Back; });
+        p.Guards.Add(first);
+        var jeep = new DeadRecon.Vehicles.Jeep { Player = Player, World = World, Terrain = first.Terrain, Name = "PatrolJeep" };
+        AddChild(jeep);
+        jeep.GlobalPosition = at with { Y = World.HeightAt(at.X, at.Z) + .6f };
+        jeep.Rotation = new Vector3(0, MathF.Atan2(dir.X, dir.Z), 0);
+        jeep.Route = p.Route; jeep.RouteIndex = Math.Clamp(idx + (p.Back ? -1 : 1), 0, p.Route.Count - 1); jeep.RouteBack = p.Back;
+        jeep.Board(first, driver: true);
+        for (int k = 1; k < p.Size; k++)
+        {
+            int start = idx;
+            var g = Spawn(at + Vector3.Up * 2, false, x => { x.Route = p.Route; x.RouteStart = start; x.RouteBackwards = p.Back; });
+            p.Guards.Add(g); jeep.Board(g);
+        }
+        p.Jeep = jeep;
+        GD.Print($"[patrols] a jeep patrol with {p.Size} men, {Flat(at - Player.GlobalPosition):0} m away");
+        return true;
+    }
+
     /// <summary>A patrol comes into range: real men, in file along the road, carrying on the way they were going.</summary>
     private void Muster(Patrol p)
     {
@@ -200,6 +229,7 @@ public partial class Patrols : Node
         var dir = Flat3(ahead - Pos(p));
         if (dir.LengthSquared() < .01f) dir = Vector3.Forward;
         dir = dir.Normalized();
+        if (p.Motor && MusterJeep(p, idx, dir)) return;
         for (int k = 0; k < p.Size; k++)
         {
             var at = Pos(p) - dir * (k * 4.5f);

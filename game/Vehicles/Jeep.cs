@@ -64,6 +64,7 @@ public partial class Jeep : VehicleBody3D
         }
         _seat = new Node3D { Position = new Vector3(.4f, .62f, -.15f) };   // left-hand drive (the model's turned round)
         AddChild(_seat);
+        BuildSeats();
         _engine = new AudioStreamPlayer3D { Stream = DeadRecon.Audio.Synth.Engine(), UnitSize = 10, MaxDistance = 260, Bus = "Effects", VolumeDb = -6 };
         AddChild(_engine);
         Freeze = true;   // until the ground under it is solid
@@ -156,7 +157,7 @@ public partial class Jeep : VehicleBody3D
         // Getting in and out.
         bool f = Input.IsPhysicalKeyPressed(Key.F) && captured, fPressed = f && !_fWas;
         _fWas = f;
-        if (!driving && Driving == null && !Player.Dead && Player.Seat == null && Player.GlobalPosition.DistanceTo(_seat.GlobalPosition) < 2.6f)
+        if (!driving && Driving == null && !HasDriver && !Wrecked && !Player.Dead && Player.Seat == null && Player.GlobalPosition.DistanceTo(_seat.GlobalPosition) < 2.6f)
         {
             DeadRecon.UI.Hud.Prompt("F   Drive the jeep");
             if (fPressed) { GetIn(); return; }
@@ -180,7 +181,11 @@ public partial class Jeep : VehicleBody3D
             handbrake = Input.IsPhysicalKeyPressed(Key.Space);
         }
         if (driving && Player.Dead) GetOut();
-        if (driving && (throttle != 0 || steer != 0)) Sleeping = false;
+        if (AiDriving) (throttle, steer, handbrake) = AiControls(dt, speed);
+        else if (Halted) { throttle = 0; handbrake = true; Dismount(); }
+        if (EngineDead) throttle = 0;
+        DamageTick(dt);
+        if ((driving || AiDriving) && (throttle != 0 || steer != 0)) Sleeping = false;
         // Less steering at speed; S brakes when rolling forward, then reverses.
         // Full lock when parking, gentle at speed; it turns in briskly and comes back to centre faster still.
         float lockAt = MaxSteer / (1 + Math.Abs(speed) / 6);
@@ -191,7 +196,7 @@ public partial class Jeep : VehicleBody3D
         // (Godot gives each driven wheel the whole engine_force: four of them, so a quarter each.)
         float pull = Math.Min(MaxForce, Power / Math.Max(Math.Abs(speed), 1)) / 4;
         EngineForce = braking ? 0 : Math.Abs(speed) > TopSpeed && Math.Sign(speed) == Math.Sign(throttle) ? 0 : throttle * pull * (throttle < 0 ? .5f : 1);
-        Brake = !driving ? MaxBrake                                  // parked: handbrake on (it used to roll off downhill)
+        Brake = !driving && !AiDriving ? MaxBrake                                  // parked: handbrake on (it used to roll off downhill)
               : handbrake ? MaxBrake : braking ? MaxBrake * .9f : throttle == 0 ? 2.5f : 0;   // (a little engine braking)
         // Rolling resistance and air drag.
         var vel = LinearVelocity;
@@ -212,7 +217,7 @@ public partial class Jeep : VehicleBody3D
         Windscreen(dt, speed);
         ChaseCamera(dt, driving, captured);
         // Engine: idle when someone's in it, revs with speed and throttle; heard far away.
-        if (driving)
+        if ((driving || AiDriving || Halted && HasDriver) && !EngineDead)
         {
             if (!_engine.Playing) _engine.Play();
             _engine.PitchScale = .75f + Math.Abs(speed) / TopSpeed * .9f + Math.Abs(throttle) * .15f;

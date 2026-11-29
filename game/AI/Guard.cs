@@ -17,7 +17,7 @@ namespace DeadRecon.AI;
 /// limited by <see cref="Foliage"/>: trunks block, leaves let some through (<see cref="Exposure"/>).</para>
 /// <para>Placeholder body built from primitives, holding the BadGun rifle.</para>
 /// </summary>
-public partial class Guard : CharacterBody3D, IDamageable
+public partial class Guard : CharacterBody3D, IDamageable, DeadRecon.Vehicles.IRider
 {
     public enum Mood { Patrol, Suspicious, Investigate, Alert, Search, Dead, Captive, Unconscious, Restrained, Surrendered }
 
@@ -195,6 +195,7 @@ public partial class Guard : CharacterBody3D, IDamageable
         UpdateFlash(dt);
         if (State == Mood.Dead) { Fall(dt); return; }
         if (!Terrain.HasCollisionAt(GlobalPosition)) return; // no ground loaded under him yet: stand still (far from the player)
+        if (_rideSeat != null) { RideTick(dt); return; }
         if (State == Mood.Captive) { CaptiveTick(dt); return; }
         if (State is Mood.Unconscious or Mood.Restrained or Mood.Surrendered) { OutTick(dt); return; }
         HandsUpPrompt();
@@ -625,6 +626,32 @@ public partial class Guard : CharacterBody3D, IDamageable
     /// <summary>Reinforcements: run to the trouble.</summary>
     public void Respond(Vector3 where) => HearAlarm(where);
 
+    // ================================================================= riding in a jeep
+
+    private DeadRecon.Vehicles.Jeep? _rideJeep;
+    private Node3D? _rideSeat;
+    public DeadRecon.Vehicles.Jeep? Riding => _rideJeep;
+
+    public void Ride(DeadRecon.Vehicles.Jeep? jeep, Node3D? seat)
+    {
+        _rideJeep = jeep; _rideSeat = seat;
+        CollisionLayer = seat != null ? 0u : 2u;
+        CollisionMask = seat != null ? 0u : 3u;
+        Velocity = Vector3.Zero;
+    }
+
+    /// <summary>Sitting in a jeep: carried along, facing forward, still watching. Trouble stops the jeep.</summary>
+    private void RideTick(float dt)
+    {
+        if (_rideJeep == null || !IsInstanceValid(_rideJeep)) { Ride(null, null); return; }
+        GlobalPosition = _rideSeat!.GlobalPosition;
+        Rotation = new Vector3(0, _rideJeep.Rotation.Y + MathF.PI, 0);   // the jeep faces +Z, a guard -Z
+        if (_body != null) { _body.Speed = 0; _body.Crouch = .8f; _body.Ready = 0; }
+        TacticsTick(dt);
+        Perceive(dt);
+        if (Suspicion > .3f || State != Mood.Patrol) _rideJeep.Halt(Suspicion > .3f ? "a rider spotted something" : "a rider heard something");
+    }
+
     // ================================================================= melee: knocked out, cuffed
 
     /// <summary>Out of the fight without being dead: knocked out (wakes up in a while) or cuffed (stays put).</summary>
@@ -946,6 +973,8 @@ public partial class Guard : CharacterBody3D, IDamageable
     private void OnHeard(Vector3 at, float radius, Node source)
     {
         if (State == Mood.Dead || source == this) return;
+        // Their own side's jeeps are just traffic (only a jeep you're driving is news); explosions and crashes still are.
+        if (source is DeadRecon.Vehicles.Jeep j && DeadRecon.Vehicles.Jeep.Driving != j && !j.Wrecked && radius < 300) return;
         float d = GlobalPosition.DistanceTo(at);
         if (d > radius) return;
         if (radius >= Hearing.Gunshot)
@@ -985,7 +1014,8 @@ public partial class Guard : CharacterBody3D, IDamageable
         bool squashed = damage >= 60; // only falling trees hit that hard
         if (!squashed) Effects.BloodHit(this, at, at - from);
         if (Health <= 0) { Die(squashed, at, at - from); return; }
-        if (Out || Captive) { Say("OW! I SURRENDERED!"); return; }   // shooting prisoners: he stays a prisoner (and remembers)
+        if (Out || Captive) { Say("OW! I SURRENDERED!"); return; }
+        if (_rideJeep != null && IsInstanceValid(_rideJeep)) _rideJeep.Halt("shot at");   // shooting prisoners: he stays a prisoner (and remembers)
         Morale = Math.Max(0, Morale - .15f);
         _lastKnown = from;          // he felt where that came from
         EnterAlert();
@@ -1007,6 +1037,7 @@ public partial class Guard : CharacterBody3D, IDamageable
 
     private void Die(bool squashed, Vector3 at, Vector3 shotDir)
     {
+        if (_rideJeep != null && IsInstanceValid(_rideJeep)) { _rideJeep.Halt("a rider was shot"); _rideJeep.Unseat(this); }
         bool counted = !Out && !Captive;   // (a prisoner's death was already counted when he gave up)
         Enter(Mood.Dead, squashed ? "squashed" : "dead");
         if (counted) Fallen();

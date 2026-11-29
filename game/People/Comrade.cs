@@ -15,7 +15,7 @@ namespace DeadRecon.People;
 /// he's allowed to (hold fire by default: stealth stays stealthy). Guards who see him shoot at him. Wounded to 0
 /// he goes down and bleeds out unless you patch him up (F, uses a dressing).
 /// </summary>
-public partial class Comrade : CharacterBody3D, IDamageable
+public partial class Comrade : CharacterBody3D, IDamageable, DeadRecon.Vehicles.IRider
 {
     public enum Order { Base, Follow, Hold, Move }
 
@@ -118,7 +118,20 @@ public partial class Comrade : CharacterBody3D, IDamageable
         if (Dead) return;
         float dt = (float)delta;
         UpdateLabels(dt);
-        if (Down) { BleedOut(dt); return; }
+        if (Down) { if (_rideJeep != null) _rideJeep.Unseat(this); BleedOut(dt); return; }
+        // You're driving: climb in (if there's a seat); you've stopped and got out: climb out.
+        if (_rideSeat != null)
+        {
+            if (!IsInstanceValid(_rideJeep) || DeadRecon.Vehicles.Jeep.Driving != _rideJeep) { _rideJeep?.Unseat(this); return; }
+            GlobalPosition = _rideSeat.GlobalPosition;
+            Rotation = new Vector3(0, _rideJeep!.Rotation.Y + MathF.PI, 0);
+            if (_body != null) { _body.Speed = 0; _body.Crouch = .8f; _body.Ready = 0; }
+            return;
+        }
+        if (Orders == Order.Follow && DeadRecon.Vehicles.Jeep.Driving is { } myJeep && myJeep.FreeSeats > 0 && Flat(myJeep.GlobalPosition - GlobalPosition) < 5)
+        {
+            if (myJeep.Board(this)) { Say(_rng.Randf() < .5f ? "Shotgun! ...oh. Fine." : "Room for one more."); return; }
+        }
         if (Player.Down && Orders != Order.Base && Rescue(dt)) return;
 
         // Who's there to shoot?
@@ -227,6 +240,17 @@ public partial class Comrade : CharacterBody3D, IDamageable
             _body.Ready = Mathf.MoveToward(_body.Ready, 0, dt * 3);
         }
         return true;
+    }
+
+    private DeadRecon.Vehicles.Jeep? _rideJeep;
+    private Node3D? _rideSeat;
+
+    public void Ride(DeadRecon.Vehicles.Jeep? jeep, Node3D? seat)
+    {
+        _rideJeep = jeep; _rideSeat = seat;
+        CollisionLayer = seat != null ? 0u : 2u;
+        CollisionMask = seat != null ? 0u : 3u;
+        Velocity = Vector3.Zero;
     }
 
     /// <summary>His job at home.</summary>

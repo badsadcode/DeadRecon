@@ -21,11 +21,17 @@ clearing two arcs) and **V** for a third-person chase camera (the mouse swings i
   it (saved with home), so it can be your ride for the next job.
 - Engine sound, made by the synthesiser like everything else.
 
-## Phase 2: the road gets busy
+## Phase 2: the road gets busy (done, 29 Nov; convoys and the Colonel's car still to do)
 
-- Enemy jeeps driving the roads (a patrol with wheels), convoys, the Colonel's car (it can stop breaking down).
-- Passengers: your squad rides along (up to three seats).
-- Damage: shoot the tyres, the engine smokes and dies, it burns.
+Built: `Jeep.Damage.cs`, `Jeep.Seats.cs`, motor patrols in `Patrols.cs`. Test: `--jeep2test=<dir>`.
+
+- **Enemy jeeps**: about a third of road patrols drive. An AI driver follows the road, slows for bends, turns
+  round at the end (out of sight). A shot, an alarm, a rider spotting something or someone in the road: it brakes
+  and everyone gets out and goes to look. Guards ignore the sound of their own jeeps.
+- **Passengers**: your squad climbs in when you drive (passenger + two on the back bench), gets out when you stop
+  and get out. Private Sausage rides in the cargo bed.
+- **Damage**: shoot the tyres flat; the engine smokes, dies, burns and blows up into a wreck. Crashing hurts.
+- Not yet: convoys, the Colonel's car (it can stop breaking down).
 
 ## Phase 3 (maybe)
 

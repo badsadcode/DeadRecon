@@ -175,11 +175,10 @@ public partial class Animal
         _growlIn -= dt;
         if (Player.Dead && !Player.Down) { _speed = 0; Move(dt); return true; }
         // You're driving: he rides shotgun, sitting on the passenger seat, ears in the wind.
-        if (Player.Seat is { } seat)
+        if (Player.Seat is { } seat && seat.GetParent() is DeadRecon.Vehicles.Jeep jeep)
         {
-            var b = seat.GetParent<Node3D>().GlobalTransform.Basis;
-            GlobalPosition = seat.GlobalPosition + b * new Vector3(-.8f, .1f, 0);
-            Rotation = new Vector3(0, seat.GetParent<Node3D>().Rotation.Y + MathF.PI, 0);
+            GlobalPosition = jeep.Cargo.GlobalPosition;
+            Rotation = new Vector3(0, jeep.Rotation.Y, 0);
             _speed = 0; _goal = GlobalPosition;
             Play("Sit");
             return true;
