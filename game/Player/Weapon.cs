@@ -18,7 +18,7 @@ namespace DeadRecon.Player;
 public partial class Weapon : Node3D
 {
     public Walker Walker = null!;
-    public string ScenePath = "res://assets/weapons/BadGun_rifle_vietnam_97232.glb";
+    public string ScenePath = DeadRecon.Gear.RifleBuilder.RifleScene;
 
     // Test-gun numbers (BadGun doesn't ship ballistics; these are ours).
     private const float Range = 900;

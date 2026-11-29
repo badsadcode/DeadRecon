@@ -24,6 +24,15 @@ the weapon", and the SMG's front sight post sitting in the middle of the holo wi
 > optic's own `SOCKET_ADS` (scaled with it); the light and laser shine from their `SOCKET_Light` / `SOCKET_Laser`.
 > Test: `--sizetest=<dir>` (every gun kitted out, the gunsmith and an aimed view each). Per-family suppressor models
 > (option a) can come later from BadGun.
+>
+> **BadGun's data is in (30 Nov 2026).** The seven guns were re-exported from their embedded recipes with the new
+> BadGun (style `jungle_1960s`, `--magazine`), plus the game's attachments (muzzle devices per family: smg / rifle /
+> lmg). Each GLB has a `.noor.json`; `game/Gear/Interchange.cs` reads its `badgun` block. Facts now come from the
+> data: family, mounts (all optics are on scope rings now, LMG and sniper have bipods), capacity, feed type, the
+> magazine family (`rifle_762_box_20`, `pistol_9_box_23`, `shell_12`, `rifle_762_belt_200`...), attachment `mount`,
+> `not_for` and `designed_for` sizes (exact scaling), paint regions (`finishByMaterial`), each gun's own magazine model.
+> The tables in weapons.json / items.json stay for gameplay numbers and as the fallback. Old exports are in
+> `assets/weapons/old` (local only).
 
 ## Where it stands (before step 1)
 

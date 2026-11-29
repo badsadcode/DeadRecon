@@ -32,25 +32,25 @@ public sealed record ItemDef(
 
     private static readonly ItemDef[] Builtin =
     {
-        new("mag20", "20-round rifle magazine", "Steel box, twenty rounds, one bad day.", ItemKind.Magazine, 1, 2, .45f, Capacity: 20, Ammo: "rifle"),
-        new("mag30", "30-round rifle magazine", "Longer and heavier. Fewer reloads, more swearing when it snags on a vine.", ItemKind.Magazine, 1, 2, .6f, Capacity: 30, Ammo: "rifle"),
-        new("mag_smg32", "32-round SMG magazine", "A long, thin stick of pistol rounds. Empties itself in about two seconds.", ItemKind.Magazine, 1, 2, 0.4f, Capacity: 32, Ammo: "smg"),
-        new("shells12", "Box of shells", "Twelve buckshot shells in a cardboard box that won't survive the rain. They go in one at a time.", ItemKind.Magazine, 1, 1, 0.5f, Capacity: 12, Ammo: "shells"),
-        new("clip_bolt5", "5-round clip", "Five long rounds on a strip of steel. Push them in with your thumb, mind the thumb.", ItemKind.Magazine, 1, 1, 0.15f, Capacity: 5, Ammo: "bolt"),
-        new("box_belt100", "100-round belt box", "A hundred linked rounds in a steel can. Heavy. Worth it, about four seconds at a time.", ItemKind.Magazine, 2, 2, 3.2f, Capacity: 100, Ammo: "belt"),
-        new("mag_dmr20", "20-round marksman magazine", "Heavier rounds for the wooden rifle. Twenty of them, each one meant.", ItemKind.Magazine, 1, 2, 0.55f, Capacity: 20, Ammo: "dmr"),
+        new("mag20", "20-round rifle magazine", "Steel box, twenty rounds, one bad day.", ItemKind.Magazine, 1, 2, 0.45f, Capacity: 20, Ammo: "rifle_762_box_20"),
+        new("mag30", "30-round rifle magazine", "Longer and heavier. Fewer reloads, more swearing when it snags on a vine.", ItemKind.Magazine, 1, 2, 0.6f, Capacity: 30, Ammo: "rifle_762_box_30"),
+        new("mag_smg32", "23-round SMG magazine", "A long, thin stick of pistol rounds. Empties itself in about two seconds.", ItemKind.Magazine, 1, 2, 0.35f, Capacity: 23, Ammo: "pistol_9_box_23"),
+        new("shells12", "Box of shells", "Twelve buckshot shells in a cardboard box that won't survive the rain. They go in one at a time.", ItemKind.Magazine, 1, 1, 0.5f, Capacity: 12, Ammo: "shell_12"),
+        new("clip_bolt5", "6-round sniper magazine", "Five long rounds on a strip of steel. Push them in with your thumb, mind the thumb.", ItemKind.Magazine, 1, 1, 0.2f, Capacity: 6, Ammo: "rifle_762_box_6"),
+        new("box_belt100", "200-round belt box", "A hundred linked rounds in a steel can. Heavy. Worth it, about four seconds at a time.", ItemKind.Magazine, 2, 2, 4.5f, Capacity: 200, Ammo: "rifle_762_belt_200"),
+        new("mag_dmr20", "20-round marksman magazine", "Heavier rounds for the wooden rifle. Twenty of them, each one meant.", ItemKind.Magazine, 1, 2, 0.55f, Capacity: 20, Ammo: "rifle_762_box_20"),
         new("bandage", "Field dressing", "Press firmly. Think of something nice. Heals 35 over a few seconds (H).", ItemKind.Medical, 1, 1, .1f, Stack: 5, Heal: 35),
         new("rice", "Sticky rice parcel", "Wrapped in a banana leaf by somebody's grandmother. Heals 15, and morale.", ItemKind.Medical, 1, 1, .2f, Stack: 4, Heal: 15),
         new("optic_stock", "6x field scope", "The rifle's own scope. Long, heavy, honest. Six times closer.", ItemKind.Attachment, 3, 1, .6f, Slot: Slot.Optic, Model: "rifle:Optic"),
-        new("optic_scope", "4x combat scope", "Shorter and wider than the factory glass: easier to find a target, a bit less zoom.", ItemKind.Attachment, 3, 1, .5f, Slot: Slot.Optic, Model: "BadGun_optic_scope_vietnam_97232", Mount: "rail,dovetail"),
-        new("optic_reddot", "Red dot sight", "No zoom. Fast. Put the dot on it.", ItemKind.Attachment, 2, 1, .2f, Slot: Slot.Optic, Model: "BadGun_optic_reddot_vietnam_97232", Mount: "rail"),
-        new("optic_holo", "Holographic sight", "A ring and a dot floating in a window. A little zoom, a lot of style.", ItemKind.Attachment, 2, 1, .3f, Slot: Slot.Optic, Model: "BadGun_optic_holo_vietnam_97232", Mount: "rail"),
+        new("optic_scope", "4x combat scope", "Shorter and wider than the factory glass: easier to find a target, a bit less zoom.", ItemKind.Attachment, 3, 1, .5f, Slot: Slot.Optic, Model: "BadGun_optic_scope_jungle_1960s_97232", Mount: "rail,dovetail"),
+        new("optic_reddot", "Red dot sight", "No zoom. Fast. Put the dot on it.", ItemKind.Attachment, 2, 1, .2f, Slot: Slot.Optic, Model: "BadGun_optic_reddot_jungle_1960s_97232", Mount: "rail"),
+        new("optic_holo", "Holographic sight", "A ring and a dot floating in a window. A little zoom, a lot of style.", ItemKind.Attachment, 2, 1, .3f, Slot: Slot.Optic, Model: "BadGun_optic_holo_jungle_1960s_97232", Mount: "rail"),
         new("muzzle_stock", "Flash hider", "Factory fit. Hides a bit of the flash from you, none of the noise from them.", ItemKind.Attachment, 1, 1, .1f, Slot: Slot.Muzzle, Model: "rifle:Muzzle"),
-        new("muzzle_suppressor", "Suppressor", "Not silent, whatever the films say. Guards hear it about a third as far, and see no flash.", ItemKind.Attachment, 2, 1, .5f, Slot: Slot.Muzzle, Model: "BadGun_muzzle_suppressor_vietnam_97232", Mount: "thread", NotOn: "lmg", NotOnWhy: "A belt-fed would cook a suppressor in one belt. Fit a compensator instead."),
-        new("muzzle_compensator", "Compensator", "Throws the blast sideways and keeps the muzzle down. Less kick, more noise.", ItemKind.Attachment, 1, 1, .15f, Slot: Slot.Muzzle, Model: "BadGun_muzzle_compensator_vietnam_97232", Mount: "thread", NotOn: "smg", NotOnWhy: "Pointless on pistol rounds: the SMG barely kicks."),
-        new("side_flashlight", "Weapon light", "Turns night into day, a cone at a time (L). Guards can see it too, from far away.", ItemKind.Attachment, 2, 1, .2f, Slot: Slot.Side, Model: "BadGun_side_flashlight_vietnam_97232", Mount: "rail"),
-        new("side_laser", "Laser pointer", "A red line from you to them (L). Steadier shots from the hip.", ItemKind.Attachment, 1, 1, .1f, Slot: Slot.Side, Model: "BadGun_side_laser_vietnam_97232", Mount: "rail", NotOn: "shotgun", NotOnWhy: "A laser on a shotgun points at one pellet in eight."),
-        new("grip_vgrip", "Vertical foregrip", "Something to hold on to. Less recoil, steadier aim.", ItemKind.Attachment, 1, 1, .15f, Slot: Slot.Underbarrel, Model: "BadGun_underbarrel_vgrip_vietnam_97232", Mount: "rail"),
+        new("muzzle_suppressor", "Suppressor", "Not silent, whatever the films say. Guards hear it about a third as far, and see no flash.", ItemKind.Attachment, 2, 1, .5f, Slot: Slot.Muzzle, Model: "BadGun_muzzle_suppressor_{family}_jungle_1960s_97232", Mount: "thread", NotOn: "lmg", NotOnWhy: "A belt-fed would cook a suppressor in one belt. Fit a compensator instead."),
+        new("muzzle_compensator", "Compensator", "Throws the blast sideways and keeps the muzzle down. Less kick, more noise.", ItemKind.Attachment, 1, 1, .15f, Slot: Slot.Muzzle, Model: "BadGun_muzzle_compensator_{family}_jungle_1960s_97232", Mount: "thread", NotOn: "smg", NotOnWhy: "Pointless on pistol rounds: the SMG barely kicks."),
+        new("side_flashlight", "Weapon light", "Turns night into day, a cone at a time (L). Guards can see it too, from far away.", ItemKind.Attachment, 2, 1, .2f, Slot: Slot.Side, Model: "BadGun_side_flashlight_jungle_1960s_97232", Mount: "rail"),
+        new("side_laser", "Laser pointer", "A red line from you to them (L). Steadier shots from the hip.", ItemKind.Attachment, 1, 1, .1f, Slot: Slot.Side, Model: "BadGun_side_laser_jungle_1960s_97232", Mount: "rail", NotOn: "shotgun", NotOnWhy: "A laser on a shotgun points at one pellet in eight."),
+        new("grip_vgrip", "Vertical foregrip", "Something to hold on to. Less recoil, steadier aim.", ItemKind.Attachment, 1, 1, .15f, Slot: Slot.Underbarrel, Model: "BadGun_underbarrel_vgrip_jungle_1960s_97232", Mount: "rail"),
         new("rice_sacks", "Sack of rice", "Twenty kilos of somebody's harvest, for somebody else's dinner. Heavy, lumpy, important.", ItemKind.Cargo, 2, 2, 20f),
         new("field_radio", "Field radio", "Heavy, olive, crackly. Set it up somewhere quiet and that's home: operations, news and gossip come through it. (Right-click: set up camp here.)", ItemKind.Cargo, 2, 2, 6f, Model: "res://assets/ham_radio.glb"),
         new("supplies", "Building supplies", "Planks, sandbags, tin sheet, rope, nails. Whatever wasn't nailed down at their camp. Build with it at the radio.", ItemKind.Cargo, 1, 1, 1.5f, Stack: 10),
@@ -60,17 +60,11 @@ public sealed record ItemDef(
     public static ItemDef Mag20 => All["mag20"];
     public static ItemDef Mag30 => All["mag30"];
 
-    /// <summary>The usual magazine for an ammunition type ("rifle", "smg", "shells", "bolt", "belt", "dmr").</summary>
-    public static ItemDef AmmoFor(string ammo) => ammo switch
-    {
-        "smg" => All.GetValueOrDefault("mag_smg32") ?? Mag20, "shells" => All.GetValueOrDefault("shells12") ?? Mag20,
-        "bolt" => All.GetValueOrDefault("clip_bolt5") ?? Mag20, "belt" => All.GetValueOrDefault("box_belt100") ?? Mag20,
-        "dmr" => All.GetValueOrDefault("mag_dmr20") ?? Mag20,
-        _ => All.Values.FirstOrDefault(d => d.Kind == ItemKind.Magazine && d.Ammo == ammo) ?? Mag20,
-    };
+    /// <summary>The usual magazine for a magazine family (BadGun's feed.magazine, e.g. "rifle_762_box_30"; loose rounds: the cartridge, "shell_12").</summary>
+    public static ItemDef AmmoFor(string ammo) => All.Values.FirstOrDefault(d => d.Kind == ItemKind.Magazine && d.Ammo == ammo) ?? Mag20;
 
     /// <summary>The guns that take this magazine (for the backpack's details).</summary>
-    public IEnumerable<WeaponDef> Guns => WeaponDef.All.Values.Where(w => w.Ammo == (Ammo == "" ? "rifle" : Ammo));
+    public IEnumerable<WeaponDef> Guns => WeaponDef.All.Values.Where(w => w.Ammo == Ammo);
     public static ItemDef Bandage => All["bandage"];
     public static ItemDef RiceParcel => All["rice"];
     public static ItemDef OpticStock => All["optic_stock"];

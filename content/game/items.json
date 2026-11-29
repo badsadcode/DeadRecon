@@ -13,7 +13,7 @@
       "heal": 0,
       "slot": "None",
       "model": "",
-      "ammo": "rifle"
+      "ammo": "rifle_762_box_20"
     },
     {
       "id": "mag30",
@@ -28,22 +28,22 @@
       "heal": 0,
       "slot": "None",
       "model": "",
-      "ammo": "rifle"
+      "ammo": "rifle_762_box_30"
     },
     {
       "id": "mag_smg32",
-      "name": "32-round SMG magazine",
+      "name": "23-round SMG magazine",
       "description": "A long, thin stick of pistol rounds. Empties itself in about two seconds.",
       "kind": "Magazine",
       "w": 1,
       "h": 2,
-      "kg": 0.4,
+      "kg": 0.35,
       "stack": 1,
-      "capacity": 32,
+      "capacity": 23,
       "heal": 0,
       "slot": "None",
       "model": "",
-      "ammo": "smg"
+      "ammo": "pistol_9_box_23"
     },
     {
       "id": "shells12",
@@ -58,37 +58,37 @@
       "heal": 0,
       "slot": "None",
       "model": "",
-      "ammo": "shells"
+      "ammo": "shell_12"
     },
     {
       "id": "clip_bolt5",
-      "name": "5-round clip",
+      "name": "6-round sniper magazine",
       "description": "Five long rounds on a strip of steel. Push them in with your thumb, mind the thumb.",
       "kind": "Magazine",
       "w": 1,
       "h": 1,
-      "kg": 0.15,
+      "kg": 0.2,
       "stack": 1,
-      "capacity": 5,
+      "capacity": 6,
       "heal": 0,
       "slot": "None",
       "model": "",
-      "ammo": "bolt"
+      "ammo": "rifle_762_box_6"
     },
     {
       "id": "box_belt100",
-      "name": "100-round belt box",
+      "name": "200-round belt box",
       "description": "A hundred linked rounds in a steel can. Heavy. Worth it, about four seconds at a time.",
       "kind": "Magazine",
       "w": 2,
       "h": 2,
-      "kg": 3.2,
+      "kg": 4.5,
       "stack": 1,
-      "capacity": 100,
+      "capacity": 200,
       "heal": 0,
       "slot": "None",
       "model": "",
-      "ammo": "belt"
+      "ammo": "rifle_762_belt_200"
     },
     {
       "id": "mag_dmr20",
@@ -103,7 +103,7 @@
       "heal": 0,
       "slot": "None",
       "model": "",
-      "ammo": "dmr"
+      "ammo": "rifle_762_box_20"
     },
     {
       "id": "bandage",
@@ -159,7 +159,7 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Optic",
-      "model": "BadGun_optic_scope_vietnam_97232",
+      "model": "BadGun_optic_scope_jungle_1960s_97232",
       "mount": "rail,dovetail"
     },
     {
@@ -174,7 +174,7 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Optic",
-      "model": "BadGun_optic_reddot_vietnam_97232",
+      "model": "BadGun_optic_reddot_jungle_1960s_97232",
       "mount": "rail"
     },
     {
@@ -189,7 +189,7 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Optic",
-      "model": "BadGun_optic_holo_vietnam_97232",
+      "model": "BadGun_optic_holo_jungle_1960s_97232",
       "mount": "rail"
     },
     {
@@ -218,7 +218,7 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Muzzle",
-      "model": "BadGun_muzzle_suppressor_vietnam_97232",
+      "model": "BadGun_muzzle_suppressor_{family}_jungle_1960s_97232",
       "mount": "thread",
       "not_on": "lmg",
       "not_on_why": "A belt-fed would cook a suppressor in one belt. Fit a compensator instead."
@@ -235,7 +235,7 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Muzzle",
-      "model": "BadGun_muzzle_compensator_vietnam_97232",
+      "model": "BadGun_muzzle_compensator_{family}_jungle_1960s_97232",
       "mount": "thread",
       "not_on": "smg",
       "not_on_why": "Pointless on pistol rounds: the SMG barely kicks."
@@ -252,7 +252,7 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Side",
-      "model": "BadGun_side_flashlight_vietnam_97232",
+      "model": "BadGun_side_flashlight_jungle_1960s_97232",
       "mount": "rail"
     },
     {
@@ -267,7 +267,7 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Side",
-      "model": "BadGun_side_laser_vietnam_97232",
+      "model": "BadGun_side_laser_jungle_1960s_97232",
       "mount": "rail",
       "not_on": "shotgun",
       "not_on_why": "A laser on a shotgun points at one pellet in eight."
@@ -284,7 +284,7 @@
       "capacity": 0,
       "heal": 0,
       "slot": "Underbarrel",
-      "model": "BadGun_underbarrel_vgrip_vietnam_97232",
+      "model": "BadGun_underbarrel_vgrip_jungle_1960s_97232",
       "mount": "rail"
     },
     {

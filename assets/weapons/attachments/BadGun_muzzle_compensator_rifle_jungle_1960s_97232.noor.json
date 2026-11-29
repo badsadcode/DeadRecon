@@ -1,0 +1,142 @@
+{
+  "noor_interchange": "0.4",
+  "id": "ff9ca1a7-9241-5741-9d19-c954f73e78b0",
+  "name": "BadGun_muzzle_compensator_rifle_jungle_1960s_97232",
+  "kind": "prop",
+  "generator": {
+    "tool": "BadGun",
+    "version": "0.1.0",
+    "determinism": "same_platform"
+  },
+  "recipe": {
+    "file": "BadGun_muzzle_compensator_rifle_jungle_1960s_97232.recipe.json",
+    "seed": 97232
+  },
+  "created": "2026-11-29T20:38:35.533Z",
+  "space": {
+    "up": "+Y",
+    "forward": "+Z",
+    "handedness": "right",
+    "units": "meters"
+  },
+  "bounds": {
+    "min": [
+      -0.0166,
+      -0.0166,
+      -0.004
+    ],
+    "max": [
+      0.0166,
+      0.0171,
+      0.0378
+    ]
+  },
+  "files": [
+    {
+      "path": "BadGun_muzzle_compensator_rifle_jungle_1960s_97232.glb",
+      "role": "model"
+    },
+    {
+      "path": "BadGun_muzzle_compensator_rifle_jungle_1960s_97232.recipe.json",
+      "role": "recipe"
+    },
+    {
+      "path": "BadGun_muzzle_compensator_rifle_jungle_1960s_97232.json",
+      "role": "other"
+    }
+  ],
+  "collision": "generated",
+  "markers": {
+    "socket": 2
+  },
+  "tags": [
+    "weapon.attachment",
+    "vietnam",
+    "muzzle",
+    "compensator"
+  ],
+  "license": {
+    "spdx": "LicenseRef-BadGun-UNLICENSED",
+    "author": "Bad Ideas Works",
+    "attribution": ""
+  },
+  "validation": {
+    "gltf_validator": "not_run"
+  },
+  "badgun": {
+    "kind": "weapon.attachment",
+    "seed": 97232,
+    "pivot": "SOCKET_Mount (the mount point)",
+    "attachment": {
+      "slot": "muzzle",
+      "mount": [
+        "thread"
+      ],
+      "designed_for": {
+        "family": "rifle",
+        "muzzle_od": 0.0201,
+        "receiver_width": 0.051,
+        "handguard_height": 0.0518
+      },
+      "not_for": [
+        "pistol",
+        "revolver"
+      ]
+    },
+    "sockets": [
+      {
+        "name": "SOCKET_Muzzle",
+        "position": [
+          0,
+          0,
+          0.0378
+        ],
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "slot": "muzzle",
+        "accepts": []
+      },
+      {
+        "name": "SOCKET_Mount",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "slot": "mount",
+        "accepts": [],
+        "mount": "thread"
+      }
+    ],
+    "parts": [
+      {
+        "name": "Muzzle",
+        "kind": "muzzle",
+        "variant": "compensator",
+        "finish": "metal",
+        "finishByMaterial": {
+          "MAT_Barrel": "metal",
+          "MAT_Detail": "metal"
+        }
+      }
+    ],
+    "materials": [
+      {
+        "name": "MAT_Barrel",
+        "finish": "metal"
+      },
+      {
+        "name": "MAT_Detail",
+        "finish": "metal"
+      }
+    ]
+  }
+}

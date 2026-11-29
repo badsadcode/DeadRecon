@@ -336,9 +336,10 @@ public partial class Hud : Control
             var gunKit = DeadRecon.Gear.Kit.Current;
             int mags = gunKit?.Magazines ?? 0;
             // Spares in what this gun takes: shells by the shell, belts by the box, the rest by the magazine.
-            string spare = gunKit == null ? "" : gunKit.Weapon.Ammo switch
+            string spare = gunKit == null ? "" : gunKit.Weapon.Feed switch
             {
-                "shells" => $"+{gunKit.SpareRounds} SHELLS", "belt" => $"+{mags} BOX{(mags == 1 ? "" : "ES")}", "bolt" => $"+{mags} CLIP{(mags == 1 ? "" : "S")}",
+                "tube" or "single" or "internal" => $"+{gunKit.SpareRounds} {(gunKit.Weapon.Ammo.StartsWith("shell") ? "SHELLS" : "ROUNDS")}",
+                "belt" => $"+{mags} BOX{(mags == 1 ? "" : "ES")}", "clip" => $"+{mags} CLIP{(mags == 1 ? "" : "S")}",
                 _ => $"+{mags} MAG{(mags == 1 ? "" : "S")}",
             };
             Text(right - new Vector2(300, 62), $"{spare}   ·   {(Rifle.Automatic ? "AUTO" : "SEMI")}", 13, mags == 0 ? new Color(Danger, .85f) : Dim, HorizontalAlignment.Right, 300);

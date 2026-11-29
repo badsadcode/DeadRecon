@@ -4,7 +4,7 @@
       "id": "rifle_97232",
       "name": "Scoped battle rifle",
       "description": "Your old friend: a heavy rifle with a 6x scope. Accurate, loud, reliable.",
-      "model": "res://assets/weapons/BadGun_rifle_vietnam_97232.glb",
+      "model": "res://assets/weapons/guns/BadGun_rifle_jungle_1960s_97232.glb",
       "rpm": 600,
       "damage": 34,
       "capacity": 20,
@@ -26,13 +26,14 @@
       "side_mount": "rail",
       "under_mount": "rail",
       "stock_optic": "6x field scope",
-      "ammo": "rifle"
+      "ammo": "rifle_762_box_20",
+      "feed": "box"
     },
     {
       "id": "rifle_4121",
       "name": "Black rifle",
       "description": "Light, quick and plasticky. Thirty rounds, iron sights, a bayonet you'll never use.",
-      "model": "res://assets/weapons/guns/BadGun_rifle_vietnam_4121.glb",
+      "model": "res://assets/weapons/guns/BadGun_rifle_jungle_1960s_4121.glb",
       "rpm": 720,
       "damage": 30,
       "capacity": 30,
@@ -54,16 +55,17 @@
       "side_mount": "rail",
       "under_mount": "rail",
       "stock_optic": "Iron sights",
-      "ammo": "rifle"
+      "ammo": "rifle_762_box_30",
+      "feed": "box"
     },
     {
       "id": "smg_3310",
       "name": "Wire-stock SMG",
       "description": "Spits pistol rounds very fast. Brilliant up close, hopeless past fifty metres.",
-      "model": "res://assets/weapons/guns/BadGun_smg_vietnam_3310.glb",
+      "model": "res://assets/weapons/guns/BadGun_smg_jungle_1960s_3310.glb",
       "rpm": 880,
       "damage": 20,
-      "capacity": 32,
+      "capacity": 23,
       "auto": true,
       "hip_spread": 0.009,
       "aim_spread": 0.0028,
@@ -82,16 +84,17 @@
       "side_mount": "rail",
       "under_mount": "none",
       "stock_optic": "Iron sights",
-      "ammo": "smg"
+      "ammo": "pistol_9_box_23",
+      "feed": "box"
     },
     {
       "id": "shotgun_5507",
       "name": "Pump shotgun",
       "description": "Eight pellets of very strong opinion. Six shells. Pump between shots.",
-      "model": "res://assets/weapons/guns/BadGun_shotgun_vietnam_5507.glb",
+      "model": "res://assets/weapons/guns/BadGun_shotgun_jungle_1960s_5507.glb",
       "rpm": 70,
       "damage": 16,
-      "capacity": 6,
+      "capacity": 7,
       "auto": false,
       "hip_spread": 0.006,
       "aim_spread": 0.002,
@@ -110,16 +113,17 @@
       "side_mount": "rail",
       "under_mount": "none",
       "stock_optic": "Bead sight",
-      "ammo": "shells"
+      "ammo": "shell_12",
+      "feed": "tube"
     },
     {
       "id": "sniper_6633",
       "name": "Suppressed marksman rifle",
       "description": "Bolt action, built-in suppressor, 9x scope. One shot, one very surprised man.",
-      "model": "res://assets/weapons/guns/BadGun_sniper_vietnam_6633.glb",
+      "model": "res://assets/weapons/guns/BadGun_sniper_jungle_1960s_6633.glb",
       "rpm": 50,
       "damage": 95,
-      "capacity": 5,
+      "capacity": 6,
       "auto": false,
       "hip_spread": 0.03,
       "aim_spread": 0.00015,
@@ -138,16 +142,17 @@
       "side_mount": "none",
       "under_mount": "none",
       "stock_optic": "9x scope",
-      "ammo": "bolt"
+      "ammo": "rifle_762_box_6",
+      "feed": "box"
     },
     {
       "id": "lmg_7741",
       "name": "Light machine gun",
       "description": "A hundred rounds in a box and a bipod you can't use standing. Heavy. Very, very persuasive.",
-      "model": "res://assets/weapons/guns/BadGun_lmg_vietnam_7741.glb",
+      "model": "res://assets/weapons/guns/BadGun_lmg_jungle_1960s_7741.glb",
       "rpm": 650,
       "damage": 34,
-      "capacity": 100,
+      "capacity": 200,
       "auto": true,
       "hip_spread": 0.02,
       "aim_spread": 0.0016,
@@ -166,16 +171,17 @@
       "side_mount": "rail",
       "under_mount": "none",
       "stock_optic": "Iron sights",
-      "ammo": "belt"
+      "ammo": "rifle_762_belt_200",
+      "feed": "belt"
     },
     {
       "id": "dmr_8812",
       "name": "Wooden marksman rifle",
       "description": "Semi-automatic, wood and steel, a 4x scope. For people who count their shots.",
-      "model": "res://assets/weapons/guns/BadGun_rifle_vietnam_8812.glb",
+      "model": "res://assets/weapons/guns/BadGun_rifle_jungle_1960s_8812.glb",
       "rpm": 320,
       "damage": 52,
-      "capacity": 20,
+      "capacity": 30,
       "auto": false,
       "hip_spread": 0.014,
       "aim_spread": 0.0003,
@@ -194,7 +200,8 @@
       "side_mount": "none",
       "under_mount": "none",
       "stock_optic": "4x scope",
-      "ammo": "dmr"
+      "ammo": "rifle_762_box_30",
+      "feed": "box"
     }
   ]
 }

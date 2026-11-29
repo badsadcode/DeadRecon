@@ -1,0 +1,169 @@
+{
+  "noor_interchange": "0.4",
+  "id": "ec614b37-9fd0-5a04-9aff-0e74eb78744c",
+  "name": "BadGun_optic_reddot_jungle_1960s_97232",
+  "kind": "prop",
+  "generator": {
+    "tool": "BadGun",
+    "version": "0.1.0",
+    "determinism": "same_platform"
+  },
+  "recipe": {
+    "file": "BadGun_optic_reddot_jungle_1960s_97232.recipe.json",
+    "seed": 97232
+  },
+  "created": "2026-11-29T20:38:34.158Z",
+  "space": {
+    "up": "+Y",
+    "forward": "+Z",
+    "handedness": "right",
+    "units": "meters"
+  },
+  "bounds": {
+    "min": [
+      -0.015,
+      0,
+      -0.022
+    ],
+    "max": [
+      0.019,
+      0.0515,
+      0.032
+    ]
+  },
+  "files": [
+    {
+      "path": "BadGun_optic_reddot_jungle_1960s_97232.glb",
+      "role": "model"
+    },
+    {
+      "path": "BadGun_optic_reddot_jungle_1960s_97232.recipe.json",
+      "role": "recipe"
+    },
+    {
+      "path": "BadGun_optic_reddot_jungle_1960s_97232.json",
+      "role": "other"
+    }
+  ],
+  "collision": "generated",
+  "markers": {
+    "socket": 3
+  },
+  "tags": [
+    "weapon.attachment",
+    "vietnam",
+    "optic",
+    "reddot"
+  ],
+  "license": {
+    "spdx": "LicenseRef-BadGun-UNLICENSED",
+    "author": "Bad Ideas Works",
+    "attribution": ""
+  },
+  "validation": {
+    "gltf_validator": "not_run"
+  },
+  "badgun": {
+    "kind": "weapon.attachment",
+    "seed": 97232,
+    "pivot": "SOCKET_Mount (the mount point)",
+    "attachment": {
+      "slot": "optic",
+      "mount": [
+        "dovetail"
+      ],
+      "designed_for": {
+        "family": "rifle",
+        "muzzle_od": 0.0201,
+        "receiver_width": 0.051,
+        "handguard_height": 0.0518
+      },
+      "not_for": [],
+      "optic": {
+        "reticle": "dot",
+        "magnification": 1,
+        "eye_relief": 0.07
+      }
+    },
+    "sockets": [
+      {
+        "name": "SOCKET_Optic_Rear",
+        "position": [
+          0,
+          0.034,
+          -0.022
+        ],
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "slot": "optic_rear",
+        "accepts": []
+      },
+      {
+        "name": "SOCKET_ADS",
+        "position": [
+          0,
+          0.034,
+          -0.092
+        ],
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "slot": "ads",
+        "accepts": []
+      },
+      {
+        "name": "SOCKET_Mount",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "slot": "mount",
+        "accepts": [],
+        "mount": "dovetail"
+      }
+    ],
+    "parts": [
+      {
+        "name": "Optic",
+        "kind": "optic",
+        "variant": "reddot",
+        "finish": "metal",
+        "finishByMaterial": {
+          "MAT_Detail": "metal",
+          "MAT_Sight": "metal",
+          "MAT_Glass": "metal",
+          "MAT_Emissive": "metal"
+        }
+      }
+    ],
+    "materials": [
+      {
+        "name": "MAT_Sight",
+        "finish": "metal"
+      },
+      {
+        "name": "MAT_Detail",
+        "finish": "metal"
+      },
+      {
+        "name": "MAT_Glass",
+        "finish": "metal"
+      },
+      {
+        "name": "MAT_Emissive",
+        "finish": "metal"
+      }
+    ]
+  }
+}

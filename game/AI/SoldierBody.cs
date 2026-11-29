@@ -17,7 +17,7 @@ namespace DeadRecon.AI;
 public partial class SoldierBody : Node3D
 {
     public string CharacterScene = "";
-    public string GunScene = "res://assets/weapons/BadGun_rifle_vietnam_97232.glb";
+    public string GunScene = DeadRecon.Gear.RifleBuilder.RifleScene;
     public string WeaponId = DeadRecon.Gear.WeaponDef.Default;
 
     /// <summary>Horizontal speed (m/s): picks Idle/Walk/Run and their playback speed.</summary>

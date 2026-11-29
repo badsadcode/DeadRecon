@@ -87,7 +87,7 @@ public partial class Kit : Node
     /// <summary>Spare rounds for the gun in your hands (the shotgun counts shells, not boxes).</summary>
     public int SpareRounds => AllItems.Where(i => Fits(i)).Sum(i => i.Rounds);
     /// <summary>This magazine goes in the gun you're holding.</summary>
-    public bool Fits(Item i) => i.Def.Kind == ItemKind.Magazine && (i.Def.Ammo == "" ? "rifle" : i.Def.Ammo) == Weapon.Ammo;
+    public bool Fits(Item i) => i.Def.Kind == ItemKind.Magazine && i.Def.Ammo == Weapon.Ammo;
     public int Medical => AllItems.Where(i => i.Def.Kind == ItemKind.Medical).Sum(i => i.Count);
     public int Bandages => AllItems.Where(i => i.Def == ItemDef.Bandage).Sum(i => i.Count);
     public float Kg => AllItems.Sum(i => i.Kg) + Weapon.Kg;
@@ -458,7 +458,6 @@ public partial class Kit : Node
         string what = got == 1 ? ammo.Name.ToLower() : $"{got} x {ammo.Name.ToLower()}";
         if (got > 0) found.Add(his.Ammo == Weapon.Ammo ? what : $"{what} (for his {his.LowerName})");
         if (rng.Randf() < .35f && Add(ItemDef.Bandage, 1, quiet: true)) found.Add("a dressing");
-        if (his.Ammo == "rifle" && rng.Randf() < .08f && Add(ItemDef.Mag30, 1, quiet: true)) found.Add("a long rifle magazine");
         Hud.Toast(found.Count > 0 ? $"Found {string.Join(", ", found)}" : "Nothing useful. Or no room for it.");
     }
 
@@ -536,11 +535,11 @@ public partial class Kit : Node
             // Factory parts used to come off into the bag; they live on the gun now.
             foreach (var g in new[] { Vest, Pack }) g.Items.RemoveAll(i => Factory(i.Def.Id));
             Conform();
-            // Before magazines were per gun everything took rifle magazines: if you're holding something else and
-            // carry nothing for it, your rifle magazines become its kind (rounds and all, as near as they go).
-            if (Weapon.Ammo != "rifle" && !AllItems.Any(Fits))
+            // Magazines changed under you (per gun, then BadGun's magazine families): if you carry nothing for the gun
+            // you're holding, your magazines become its kind (rounds and all, as near as they go). Once.
+            if (!AllItems.Any(Fits))
                 foreach (var g in new[] { Vest, Pack })
-                    foreach (var old in g.Items.Where(i => i.Def.Kind == ItemKind.Magazine && (i.Def.Ammo is "" or "rifle")).ToList())
+                    foreach (var old in g.Items.Where(i => i.Def.Kind == ItemKind.Magazine).ToList())
                     {
                         g.Items.Remove(old);
                         var mag = new Item(Weapon.AmmoItem) { Rounds = Math.Min(Weapon.AmmoItem.Capacity, (int)MathF.Ceiling(old.Rounds / (float)old.Def.Capacity * Weapon.AmmoItem.Capacity)) };

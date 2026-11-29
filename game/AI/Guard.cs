@@ -25,7 +25,7 @@ public partial class Guard : CharacterBody3D, IDamageable, DeadRecon.Vehicles.IR
     public TerrainStreamer Terrain = null!;
     public BakedWorld World = null!;
     public Vector3 Home;
-    public string GunScene = "res://assets/weapons/BadGun_rifle_vietnam_97232.glb";
+    public string GunScene = DeadRecon.Gear.RifleBuilder.RifleScene;
     /// <summary>Which gun he carries (WeaponDef id): sets the model, his damage, and what he drops.</summary>
     public string WeaponId = DeadRecon.Gear.WeaponDef.Default;
     private float ShotDamage => DeadRecon.Gear.WeaponDef.Get(WeaponId).GuardDamage;

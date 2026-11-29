@@ -1,0 +1,149 @@
+{
+  "noor_interchange": "0.4",
+  "id": "9d7c22d3-2f6b-5802-b4af-598680909d9b",
+  "name": "BadGun_rifle_jungle_1960s_97232_magazine",
+  "kind": "prop",
+  "generator": {
+    "tool": "BadGun",
+    "version": "0.1.0",
+    "determinism": "same_platform"
+  },
+  "recipe": {
+    "file": "BadGun_rifle_jungle_1960s_97232_magazine.recipe.json",
+    "seed": 97232
+  },
+  "created": "2026-11-29T20:38:22.935Z",
+  "space": {
+    "up": "+Y",
+    "forward": "+Z",
+    "handedness": "right",
+    "units": "meters"
+  },
+  "bounds": {
+    "min": [
+      -0.015,
+      -0.1747,
+      -0.0341
+    ],
+    "max": [
+      0.015,
+      0.008,
+      0.0483
+    ]
+  },
+  "files": [
+    {
+      "path": "BadGun_rifle_jungle_1960s_97232_magazine.glb",
+      "role": "model"
+    },
+    {
+      "path": "BadGun_rifle_jungle_1960s_97232_magazine.recipe.json",
+      "role": "recipe"
+    },
+    {
+      "path": "BadGun_rifle_jungle_1960s_97232_magazine.json",
+      "role": "other"
+    }
+  ],
+  "collision": "generated",
+  "markers": {
+    "socket": 2
+  },
+  "tags": [
+    "weapon.magazine",
+    "vietnam",
+    "magazine",
+    "straight"
+  ],
+  "license": {
+    "spdx": "LicenseRef-BadGun-UNLICENSED",
+    "author": "Bad Ideas Works",
+    "attribution": ""
+  },
+  "validation": {
+    "gltf_validator": "not_run"
+  },
+  "badgun": {
+    "kind": "weapon.magazine",
+    "seed": 97232,
+    "pivot": "SOCKET_Magazine (= SOCKET_Mount: the magazine seat)",
+    "magazine": {
+      "capacity": 20,
+      "ammo": "rifle_762",
+      "type": "box",
+      "magazine": "rifle_762_box_20",
+      "designed_for": {
+        "family": "rifle",
+        "muzzle_od": 0.0223,
+        "receiver_width": 0.054,
+        "handguard_height": 0.0568
+      },
+      "not_for": [
+        "smg",
+        "shotgun",
+        "sniper",
+        "dmr",
+        "lmg",
+        "pistol",
+        "revolver",
+        "crossbow",
+        "bow",
+        "launcher"
+      ]
+    },
+    "sockets": [
+      {
+        "name": "SOCKET_Magazine",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "forward": [
+          0,
+          -1,
+          0
+        ],
+        "slot": "magazine",
+        "accepts": []
+      },
+      {
+        "name": "SOCKET_Mount",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "slot": "mount",
+        "accepts": []
+      }
+    ],
+    "parts": [
+      {
+        "name": "Magazine",
+        "kind": "magazine",
+        "variant": "straight",
+        "finish": "metal",
+        "finishByMaterial": {
+          "MAT_Magazine": "metal",
+          "MAT_Detail": "metal"
+        }
+      }
+    ],
+    "materials": [
+      {
+        "name": "MAT_Magazine",
+        "finish": "metal"
+      },
+      {
+        "name": "MAT_Detail",
+        "finish": "metal"
+      }
+    ]
+  }
+}

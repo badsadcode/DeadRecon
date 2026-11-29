@@ -14,7 +14,7 @@ namespace DeadRecon.Gear;
 /// </summary>
 public static class RifleBuilder
 {
-    public const string RifleScene = "res://assets/weapons/BadGun_rifle_vietnam_97232.glb";
+    public const string RifleScene = "res://assets/weapons/guns/BadGun_rifle_jungle_1960s_97232.glb";
     private const string AttachmentDir = "res://assets/weapons/attachments/";
 
     public sealed class Rifle
@@ -90,25 +90,33 @@ public static class RifleBuilder
         // BadGun's attachments were made for the battle rifle: size them to this gun (its muzzle's diameter, its
         // receiver's width, its handguard's height against the battle rifle's), within reason.
         var (muzzleScale, opticScale, railScale) = Scales(m);
+        // With BadGun's data on both sides, the sizes are exact: this gun's measurements against what each part was made for.
+        float Exact(string id, Func<Interchange.Measure, float> pick, float fallback)
+        {
+            if (w.Data?.Size is not { } mine || !ItemDef.All.TryGetValue(id, out var def) || Interchange.PartAt(w.AttachmentPath(def))?.DesignedFor is not { } made) return fallback;
+            float a = pick(mine), b = pick(made);
+            return a > .001f && b > .001f ? Math.Clamp(a / b, .7f, 1.4f) : fallback;
+        }
 
         // Optic: the factory scope is part of the rifle; anything else replaces it.
-        if (l.Optic != "optic_stock" && Attach(m, l.Optic, opticSocket, opticScale) is { } optic)
+        if (l.Optic != "optic_stock" && Attach(m, w, l.Optic, opticSocket, Exact(l.Optic, x => x.ReceiverWidth, opticScale)) is { } optic)
         {
             if (m.FindChild("Optic", true, false) is Node3D stock) stock.Visible = false;
             // ...and the front sight post goes too: with a dot or holo it sat right in the middle of the window.
             if (m.FindChild("FrontSight", true, false) is Node3D post) post.Visible = false;
             if (optic.FindChild("SOCKET_ADS", true, false) is Node3D oa) r.Ads = opticSocket + InModel(optic, oa).Origin;
-            // Red dots and holos: eye further back than BadGun's socket, so the sight is a window, not the whole view.
-            if (Optic(l.Optic, w).Reticle != 0) r.Ads += new Vector3(0, 0, -.09f);
+            // Red dots and holos: eye further back than old exports' socket, so the sight is a window, not the whole view.
+            // (New ones say where the eye goes: their SOCKET_ADS sits at the optic's eye relief already.)
+            if (Optic(l.Optic, w).Reticle != 0 && Interchange.PartAt(w.AttachmentPath(ItemDef.All[l.Optic])) == null) r.Ads += new Vector3(0, 0, -.09f);
         }
         // Muzzle device.
-        if (l.Muzzle != "muzzle_stock" && Attach(m, l.Muzzle, barrelEnd, muzzleScale) is { } muzzle)
+        if (l.Muzzle != "muzzle_stock" && Attach(m, w, l.Muzzle, barrelEnd, Exact(l.Muzzle, x => x.MuzzleOd, muzzleScale)) is { } muzzle)
         {
             if (muzzlePart != null) muzzlePart.Visible = false;
             if (muzzle.FindChild("SOCKET_Muzzle", true, false) is Node3D tip) r.Muzzle = tip;
         }
-        if (l.Underbarrel != null) Attach(m, l.Underbarrel, under, railScale);
-        if (l.Side != null && Attach(m, l.Side, side, railScale) is { } sideNode && lights)
+        if (l.Underbarrel != null) Attach(m, w, l.Underbarrel, under, Exact(l.Underbarrel, x => x.HandguardHeight, railScale));
+        if (l.Side != null && Attach(m, w, l.Side, side, Exact(l.Side, x => x.HandguardHeight, railScale)) is { } sideNode && lights)
         {
             // Where the light or laser comes out: the part's own socket (SOCKET_Light / SOCKET_Laser), else its front.
             var box = Bounds(sideNode);
@@ -131,7 +139,7 @@ public static class RifleBuilder
             }
         }
         // A long magazine sticks out further.
-        Paint(m, l.Paint);
+        Paint(m, l.Paint, w.Data?.FinishByMaterial);
         return r;
     }
 
@@ -163,10 +171,10 @@ public static class RifleBuilder
     }
 
     /// <summary>Instantiate an attachment and put its mount on a model-space point, sized by <paramref name="scale"/>.</summary>
-    private static Node3D? Attach(Node3D model, string id, Vector3 at, float scale = 1)
+    private static Node3D? Attach(Node3D model, WeaponDef gun, string id, Vector3 at, float scale = 1)
     {
         if (!ItemDef.All.TryGetValue(id, out var def) || def.Model.StartsWith("rifle:")) return null;
-        string path = AttachmentDir + def.Model + ".glb";
+        string path = gun.AttachmentPath(def);   // ("{family}" in the name: the muzzle device made for this gun's size)
         if (!ResourceLoader.Exists(path)) { GD.PushWarning($"No attachment model at {path}"); return null; }
         var node = ResourceLoader.Load<PackedScene>(path).Instantiate<Node3D>();
         node.Position = at;
@@ -176,7 +184,9 @@ public static class RifleBuilder
     }
 
     /// <summary>Paint: tints the body, stock, grip and magazine (each instance gets its own materials).</summary>
-    public static void Paint(Node3D model, string paint)
+    /// <summary>Repaint: furniture and polymer take the colour (wood paint: the wooden furniture), metal never does.
+    /// <paramref name="finish"/> (BadGun's paint regions, per material) decides; old exports go by material names.</summary>
+    public static void Paint(Node3D model, string paint, Dictionary<string, string>? finish = null)
     {
         Color? colour = null;
         foreach (var p in Loadout.Paints) if (p.Id == paint) colour = p.Colour;
@@ -189,7 +199,9 @@ public static class RifleBuilder
                 if (mi.Mesh.SurfaceGetMaterial(s) is not StandardMaterial3D mat) continue;
                 string name = mat.ResourceName;
                 bool wood = paint == "wood";
-                bool paintIt = wood ? name is "MAT_Stock" or "MAT_Grip" : name is "MAT_Body" or "MAT_Stock" or "MAT_Grip" or "MAT_Magazine";
+                bool paintIt = finish != null && finish.TryGetValue(name, out var f)
+                    ? (wood ? f is "wood" or "furniture" : f is "furniture" or "polymer")
+                    : wood ? name is "MAT_Stock" or "MAT_Grip" : name is "MAT_Body" or "MAT_Stock" or "MAT_Grip" or "MAT_Magazine";
                 if (!paintIt) continue;
                 var copy = (StandardMaterial3D)mat.Duplicate();
                 copy.AlbedoColor = new Color(c, mat.AlbedoColor.A);
@@ -221,14 +233,17 @@ public static class RifleBuilder
     {
         if (def.Kind == ItemKind.Magazine)
         {
-            // The magazine part of a gun that takes it (the SMG's stick, the LMG's box).
-            var gun = WeaponDef.All.Values.FirstOrDefault(w => w.Ammo == (def.Ammo == "" ? "rifle" : def.Ammo) && ResourceLoader.Exists(w.Model));
+            // The gun's own magazine model (BadGun's <gun>_magazine.glb), else the magazine part cut out of a gun that
+            // takes it (the shotgun's shells: its tube).
+            var gun = WeaponDef.All.Values.FirstOrDefault(w => w.Ammo == def.Ammo && ResourceLoader.Exists(w.Model));
+            string own = gun != null ? gun.Model[..^4] + "_magazine.glb" : "";
+            if (own != "" && ResourceLoader.Exists(own)) return ResourceLoader.Load<PackedScene>(own).Instantiate<Node3D>();
             return Part("Magazine", gun?.Model);
         }
         if (def.Model.StartsWith("rifle:")) return Part(def.Model[6..]);
         if (def.Model == "") return null;
         if (def.Model.StartsWith("res://")) return ResourceLoader.Exists(def.Model) ? ResourceLoader.Load<PackedScene>(def.Model).Instantiate<Node3D>() : null;
-        string path = AttachmentDir + def.Model + ".glb";
+        string path = AttachmentDir + def.Model.Replace("{family}", "rifle") + ".glb";
         return ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path).Instantiate<Node3D>() : null;
     }
 

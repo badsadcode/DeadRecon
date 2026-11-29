@@ -1,0 +1,164 @@
+{
+  "noor_interchange": "0.4",
+  "id": "4d31e0d3-958d-5593-96ee-1e8277163f11",
+  "name": "BadGun_side_flashlight_jungle_1960s_97232",
+  "kind": "prop",
+  "generator": {
+    "tool": "BadGun",
+    "version": "0.1.0",
+    "determinism": "same_platform"
+  },
+  "recipe": {
+    "file": "BadGun_side_flashlight_jungle_1960s_97232.recipe.json",
+    "seed": 97232
+  },
+  "created": "2026-11-29T20:38:36.530Z",
+  "space": {
+    "up": "+Y",
+    "forward": "+Z",
+    "handedness": "right",
+    "units": "meters"
+  },
+  "bounds": {
+    "min": [
+      -0.0398,
+      -0.0154,
+      -0.067
+    ],
+    "max": [
+      0,
+      0.0154,
+      0.0412
+    ]
+  },
+  "files": [
+    {
+      "path": "BadGun_side_flashlight_jungle_1960s_97232.glb",
+      "role": "model"
+    },
+    {
+      "path": "BadGun_side_flashlight_jungle_1960s_97232.recipe.json",
+      "role": "recipe"
+    },
+    {
+      "path": "BadGun_side_flashlight_jungle_1960s_97232.json",
+      "role": "other"
+    }
+  ],
+  "collision": "generated",
+  "markers": {
+    "socket": 2
+  },
+  "tags": [
+    "weapon.attachment",
+    "vietnam",
+    "side",
+    "flashlight"
+  ],
+  "license": {
+    "spdx": "LicenseRef-BadGun-UNLICENSED",
+    "author": "Bad Ideas Works",
+    "attribution": ""
+  },
+  "validation": {
+    "gltf_validator": "not_run"
+  },
+  "badgun": {
+    "kind": "weapon.attachment",
+    "seed": 97232,
+    "pivot": "SOCKET_Mount (the mount point)",
+    "attachment": {
+      "slot": "side",
+      "mount": [
+        "rail"
+      ],
+      "designed_for": {
+        "family": "rifle",
+        "muzzle_od": 0.0201,
+        "receiver_width": 0.051,
+        "handguard_height": 0.0518
+      },
+      "not_for": []
+    },
+    "sockets": [
+      {
+        "name": "SOCKET_Light",
+        "position": [
+          -0.0244,
+          0,
+          0.0412
+        ],
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "slot": "light",
+        "accepts": []
+      },
+      {
+        "name": "SOCKET_Mount",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "forward": [
+          0,
+          0,
+          1
+        ],
+        "slot": "mount",
+        "accepts": [],
+        "mount": "rail"
+      }
+    ],
+    "parts": [
+      {
+        "name": "SideAttachment",
+        "kind": "side_attachment",
+        "variant": "flashlight",
+        "finish": "metal",
+        "finishByMaterial": {
+          "MAT_Detail": "metal",
+          "MAT_Trim": "metal",
+          "MAT_Sight": "metal",
+          "MAT_Emissive": "metal",
+          "MAT_Glass": "metal",
+          "MAT_Grip": "polymer",
+          "MAT_Accent": "furniture"
+        }
+      }
+    ],
+    "materials": [
+      {
+        "name": "MAT_Grip",
+        "finish": "polymer"
+      },
+      {
+        "name": "MAT_Sight",
+        "finish": "metal"
+      },
+      {
+        "name": "MAT_Trim",
+        "finish": "metal"
+      },
+      {
+        "name": "MAT_Accent",
+        "finish": "furniture"
+      },
+      {
+        "name": "MAT_Detail",
+        "finish": "metal"
+      },
+      {
+        "name": "MAT_Glass",
+        "finish": "metal"
+      },
+      {
+        "name": "MAT_Emissive",
+        "finish": "metal"
+      }
+    ]
+  }
+}

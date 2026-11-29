@@ -20,6 +20,11 @@ obj/
 !/assets/textures/buildings/
 # ...and small props (sandbags and friends)
 !/assets/props/
+# ...and the guns from BadGun with their Noor data (the old exports in weapons/old stay local)
+!/assets/weapons/
+/assets/weapons/*
+!/assets/weapons/guns/
+!/assets/weapons/attachments/
 
 # Sound previews exported by --soundtest
 /tools/sounds/
