@@ -87,8 +87,12 @@ public static class RifleBuilder
         if (m.FindChild("SOCKET_Underbarrel", true, false) is Node3D ub) under = InModel(m, ub).Origin;
         if (m.FindChild("SOCKET_Side", true, false) is Node3D sd) side = InModel(m, sd).Origin;
 
+        // BadGun's attachments were made for the battle rifle: size them to this gun (its muzzle's diameter, its
+        // receiver's width, its handguard's height against the battle rifle's), within reason.
+        var (muzzleScale, opticScale, railScale) = Scales(m);
+
         // Optic: the factory scope is part of the rifle; anything else replaces it.
-        if (l.Optic != "optic_stock" && Attach(m, l.Optic, opticSocket) is { } optic)
+        if (l.Optic != "optic_stock" && Attach(m, l.Optic, opticSocket, opticScale) is { } optic)
         {
             if (m.FindChild("Optic", true, false) is Node3D stock) stock.Visible = false;
             // ...and the front sight post goes too: with a dot or holo it sat right in the middle of the window.
@@ -98,17 +102,18 @@ public static class RifleBuilder
             if (Optic(l.Optic, w).Reticle != 0) r.Ads += new Vector3(0, 0, -.09f);
         }
         // Muzzle device.
-        if (l.Muzzle != "muzzle_stock" && Attach(m, l.Muzzle, barrelEnd) is { } muzzle)
+        if (l.Muzzle != "muzzle_stock" && Attach(m, l.Muzzle, barrelEnd, muzzleScale) is { } muzzle)
         {
             if (muzzlePart != null) muzzlePart.Visible = false;
             if (muzzle.FindChild("SOCKET_Muzzle", true, false) is Node3D tip) r.Muzzle = tip;
         }
-        if (l.Underbarrel != null) Attach(m, l.Underbarrel, under);
-        if (l.Side != null && Attach(m, l.Side, side) is { } sideNode && lights)
+        if (l.Underbarrel != null) Attach(m, l.Underbarrel, under, railScale);
+        if (l.Side != null && Attach(m, l.Side, side, railScale) is { } sideNode && lights)
         {
-            // The front of the attachment: the light or laser comes out there.
+            // Where the light or laser comes out: the part's own socket (SOCKET_Light / SOCKET_Laser), else its front.
             var box = Bounds(sideNode);
-            var front = new Vector3(box.GetCenter().X, box.GetCenter().Y, box.End.Z);
+            var front = sideNode.FindChild(l.Side == "side_flashlight" ? "SOCKET_Light" : "SOCKET_Laser", true, false) is Node3D emit
+                ? InModel(sideNode, emit).Origin : new Vector3(box.GetCenter().X, box.GetCenter().Y, box.End.Z);
             if (l.Side == "side_flashlight")
             {
                 r.Light = new SpotLight3D
@@ -130,14 +135,42 @@ public static class RifleBuilder
         return r;
     }
 
-    /// <summary>Instantiate an attachment and put its mount on a model-space point.</summary>
-    private static Node3D? Attach(Node3D model, string id, Vector3 at)
+    private static (float Muzzle, float Receiver, float Guard)? _reference;
+
+    /// <summary>A part's size across (smallest of width and height) and its height, in model space.</summary>
+    private static (float Across, float Wide, float High)? Measure(Node3D model, string part)
+    {
+        if (model.FindChild(part, true, false) is not Node3D n) return null;
+        var size = (InModel(model, n) * Bounds(n)).Size;
+        return (Math.Min(size.X, size.Y), size.X, size.Y);
+    }
+
+    /// <summary>How much to scale BadGun's (battle-rifle-sized) attachments on this gun: muzzle devices by the muzzle's
+    /// diameter, optics by the receiver's width, rail parts by the handguard's height, each against the battle rifle.</summary>
+    public static (float Muzzle, float Optic, float Rail) Scales(Node3D model)
+    {
+        if (_reference == null && ResourceLoader.Exists(RifleScene))
+        {
+            var r = ResourceLoader.Load<PackedScene>(RifleScene).Instantiate<Node3D>();
+            _reference = (Measure(r, "Muzzle")?.Across ?? .034f, Measure(r, "Receiver")?.Wide ?? .073f, Measure(r, "Handguard")?.High ?? .059f);
+            r.Free();
+        }
+        var rf = _reference ?? (.034f, .073f, .059f);
+        float S(float? mine, float reference, float lo, float hi) => mine is { } v && v > .001f ? Math.Clamp(v / reference, lo, hi) : 1;
+        return (S(Measure(model, "Muzzle")?.Across, rf.Muzzle, .8f, 1.4f),
+                S(Measure(model, "Receiver")?.Wide, rf.Receiver, .85f, 1.2f),
+                S(Measure(model, "Handguard")?.High, rf.Guard, .8f, 1.25f));
+    }
+
+    /// <summary>Instantiate an attachment and put its mount on a model-space point, sized by <paramref name="scale"/>.</summary>
+    private static Node3D? Attach(Node3D model, string id, Vector3 at, float scale = 1)
     {
         if (!ItemDef.All.TryGetValue(id, out var def) || def.Model.StartsWith("rifle:")) return null;
         string path = AttachmentDir + def.Model + ".glb";
         if (!ResourceLoader.Exists(path)) { GD.PushWarning($"No attachment model at {path}"); return null; }
         var node = ResourceLoader.Load<PackedScene>(path).Instantiate<Node3D>();
         node.Position = at;
+        node.Scale = Vector3.One * scale;
         model.AddChild(node);
         return node;
     }

@@ -16,7 +16,14 @@ the weapon", and the SMG's front sight post sitting in the middle of the holo wi
 > A gun loads only its own; the HUD counts mags / boxes / clips / shells; the shotgun loads shell by shell (about
 > half a second each); guards carry spares for *their* gun (so taking it is a choice); restocks and rewards give
 > your gun's ammo; the backpack says what each magazine is for. Old saves holding a non-rifle gun with only rifle
-> magazines get them converted once. Test: `--magtest=<dir>`. Next: step 3, sizing attachments to each gun.
+> magazines get them converted once. Test: `--magtest=<dir>`.
+>
+> **Step 3 (option b, scaling) is in.** `RifleBuilder.Scales`: muzzle devices scale by the gun's muzzle diameter,
+> optics by its receiver's width, rail parts by its handguard's height, each against the battle rifle (clamped:
+> muzzle .8-1.4, optic .85-1.2, rail .8-1.25). SMG ≈ .85 all round, LMG ≈ 1.2-1.4. Aim points come from each
+> optic's own `SOCKET_ADS` (scaled with it); the light and laser shine from their `SOCKET_Light` / `SOCKET_Laser`.
+> Test: `--sizetest=<dir>` (every gun kitted out, the gunsmith and an aimed view each). Per-family suppressor models
+> (option a) can come later from BadGun.
 
 ## Where it stands (before step 1)
 
