@@ -54,7 +54,8 @@ public partial class Patrols : Node
         public bool HasDog;
         /// <summary>A patrol with wheels: they drive the road in a jeep (docs/VEHICLES_PLAN.md, phase 2).</summary>
         public bool Motor;
-        public DeadRecon.Vehicles.Jeep? Jeep;
+        /// <summary>Its jeeps while it's real (two or more: a convoy, one behind the other).</summary>
+        public List<DeadRecon.Vehicles.Jeep> Jeeps = new();
         public DeadRecon.People.Animal? Dog;
     }
 
@@ -89,7 +90,8 @@ public partial class Patrols : Node
             for (int k = 0; k < road.Points.Length; k += 4) route.Add(road.Points[k]);
             if (route[^1] != road.Points[^1]) route.Add(road.Points[^1]);
             var p = new Patrol { Route = route, At = _rng.RandfRange(0, route.Count - 1), Back = _rng.Randf() < .5f, Size = _rng.RandiRange(2, 3) };
-            if (_rng.Randf() < .3f) p.Motor = true; else p.HasDog = _rng.Randf() < .35f;
+            if (_rng.Randf() < .3f) { p.Motor = true; if (_rng.Randf() < .4f) p.Size = _rng.RandiRange(5, 7); }   // (5+: a convoy of two)
+            else p.HasDog = _rng.Randf() < .35f;
             // Not right on top of you when it starts.
             if (Pos(p).DistanceTo(awayFrom) < SpawnDistance + 100 && tries < 9) continue;
             _patrols.Add(p);
@@ -166,10 +168,12 @@ public partial class Patrols : Node
             if (Flat(lead.GlobalPosition - me) > FreeDistance && alive.All(x => x.State == Guard.Mood.Patrol))
             {
                 // Back to being a dot on a road.
-                p.At = p.Jeep != null && IsInstanceValid(p.Jeep) ? p.Jeep.RouteIndex : lead.RouteIndex;
-                p.Back = p.Jeep != null && IsInstanceValid(p.Jeep) ? p.Jeep.RouteBack : lead.RouteGoingBack;
-                if (p.Jeep != null && IsInstanceValid(p.Jeep)) { if (p.Jeep.Wrecked) p.Motor = false; p.Jeep.QueueFree(); }
-                p.Jeep = null;
+                var front = p.Jeeps.FirstOrDefault(IsInstanceValid);
+                p.At = front != null ? front.RouteIndex : lead.RouteIndex;
+                p.Back = front != null ? front.RouteBack : lead.RouteGoingBack;
+                if (p.Jeeps.Count > 0 && p.Jeeps.All(j => !IsInstanceValid(j) || j.Wrecked)) p.Motor = false;
+                foreach (var j in p.Jeeps) if (IsInstanceValid(j)) j.QueueFree();
+                p.Jeeps.Clear();
                 p.Size = alive.Count;
                 foreach (var x in p.Guards) if (IsInstanceValid(x)) { x.Riding?.Unseat(x); Despawn(x); }
                 p.Guards.Clear();
@@ -201,23 +205,29 @@ public partial class Patrols : Node
     /// <summary>A motorised patrol comes into range: a jeep on the road, its men in the seats, driving on.</summary>
     private bool MusterJeep(Patrol p, int idx, Vector3 dir)
     {
-        var at = Pos(p);
-        var first = Spawn(at + Vector3.Up * 2, false, x => { x.Route = p.Route; x.RouteStart = idx; x.RouteBackwards = p.Back; });
-        p.Guards.Add(first);
-        var jeep = new DeadRecon.Vehicles.Jeep { Player = Player, World = World, Terrain = first.Terrain, Name = "PatrolJeep" };
-        AddChild(jeep);
-        jeep.GlobalPosition = at with { Y = World.HeightAt(at.X, at.Z) + .6f };
-        jeep.Rotation = new Vector3(0, MathF.Atan2(dir.X, dir.Z), 0);
-        jeep.Route = p.Route; jeep.RouteIndex = Math.Clamp(idx + (p.Back ? -1 : 1), 0, p.Route.Count - 1); jeep.RouteBack = p.Back;
-        jeep.Board(first, driver: true);
-        for (int k = 1; k < p.Size; k++)
+        // Four to a jeep; more than that and it's a convoy, each jeep 18 m behind the one in front.
+        int count = (p.Size + 3) / 4, left = p.Size;
+        for (int j = 0; j < count; j++)
         {
-            int start = idx;
-            var g = Spawn(at + Vector3.Up * 2, false, x => { x.Route = p.Route; x.RouteStart = start; x.RouteBackwards = p.Back; });
-            p.Guards.Add(g); jeep.Board(g);
+            var at = j == 0 ? Pos(p) : DeadRecon.Vehicles.Jeep.BackAlong(p.Route, idx, j * 18, p.Back);
+            int n = Math.Min(4, (left + (count - j) - 1) / (count - j));   // spread the men evenly
+            left -= n;
+            var first = Spawn(at + Vector3.Up * 2, false, x => { x.Route = p.Route; x.RouteStart = idx; x.RouteBackwards = p.Back; });
+            p.Guards.Add(first);
+            var jeep = new DeadRecon.Vehicles.Jeep { Player = Player, World = World, Terrain = first.Terrain, Name = count > 1 ? $"ConvoyJeep{j + 1}" : "PatrolJeep" };
+            AddChild(jeep);
+            jeep.PlaceAt(at, MathF.Atan2(dir.X, dir.Z));
+            jeep.Route = p.Route; jeep.RouteIndex = Math.Clamp(idx + (p.Back ? -1 : 1), 0, p.Route.Count - 1); jeep.RouteBack = p.Back;
+            jeep.Board(first, driver: true);
+            for (int k = 1; k < n; k++)
+            {
+                var g = Spawn(at + Vector3.Up * 2, false, x => { x.Route = p.Route; x.RouteStart = idx; x.RouteBackwards = p.Back; });
+                p.Guards.Add(g); jeep.Board(g);
+            }
+            p.Jeeps.Add(jeep);
         }
-        p.Jeep = jeep;
-        GD.Print($"[patrols] a jeep patrol with {p.Size} men, {Flat(at - Player.GlobalPosition):0} m away");
+        if (count > 1) DeadRecon.Vehicles.Jeep.LinkConvoy(p.Jeeps);
+        GD.Print($"[patrols] a {(count > 1 ? $"convoy of {count} jeeps" : "jeep patrol")} with {p.Size} men, {Flat(Pos(p) - Player.GlobalPosition):0} m away");
         return true;
     }
 

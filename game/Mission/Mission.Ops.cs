@@ -50,6 +50,10 @@ public partial class Mission
     private List<Vector3> _route = new();
     private readonly List<Guard> _targets = new();
     private Guard? _leader;
+    /// <summary>The ambush route follows a real road (so the Colonel can drive it), not a jungle trail.</summary>
+    private bool _routeOnRoad;
+    /// <summary>The Colonel's convoy: escort jeep(s) and his staff car.</summary>
+    public readonly List<DeadRecon.Vehicles.Jeep> ConvoyJeeps = new();
     private Villager? _pilot, _trader;
     private Vector3 _pilotAt, _ambushAt;
     private Settlements.Site? _site, _market;
@@ -70,24 +74,55 @@ public partial class Mission
             case Op.Ambush:
             {
                 var spots = new List<(Vector3 P, int Road, int I)>();
+                var steepSpots = new List<(Vector3 P, int Road, int I)>();
                 if (towns != null)
                     for (int r = 0; r < towns.Roads.Count; r++)
                     {
                         var pts = towns.Roads[r].Points;
-                        for (int i = 40; i < pts.Length - 14; i += 3)
+                        // Room for the patrol to come from: ~150 m of road before the spot, 40 m after it.
+                        var run = new float[pts.Length];
+                        for (int i = 1; i < pts.Length; i++) run[i] = run[i - 1] + Flat(pts[i] - pts[i - 1]);
+                        for (int i = 1; i < pts.Length - 1; i += 3)
                         {
+                            if (run[i] < 150 || run[^1] - run[i] < 40) continue;
+                            // Drivable: no stretch of the run-in steeper than ~25 degrees (the Colonel comes by car).
+                            bool steep = false;
+                            for (int j = i; j > 0 && run[i] - run[j] < 150 && !steep; j -= 4)
+                            {
+                                int k = Math.Max(0, j - 4);
+                                float rise = Math.Abs(World.HeightAt(pts[j].X, pts[j].Z) - World.HeightAt(pts[k].X, pts[k].Z));
+                                steep = rise > .47f * Math.Max(.5f, run[j] - run[k]);
+                            }
+                            // ...and no switchbacks: 150 m of road should get you at least 100 m away.
+                            int back = i; while (back > 0 && run[i] - run[back] < 150) back--;
+                            if (Flat(pts[i] - pts[back]) < 100) steep = true;
+                            // ...and no rivers to ford (no bridges yet): the run-in and the road past the spot stay dry.
+                            for (int j = back; j < pts.Length && run[j] - run[i] < 60 && !steep; j += 3)
+                            {
+                                var (gx, gz) = World.ToSample(pts[j].X, pts[j].Z);
+                                if (World.NearWater((int)gx, (int)gz, 1)) steep = true;
+                            }
+                            if (steep) { steepSpots.Add((pts[i], r, i)); continue; }
                             float d = Flat(pts[i] - spawn);
                             if (d < 300 || d > 650 || towns.Sites.Exists(s => Flat(s.Centre - pts[i]) < s.Radius + 60)) continue;
                             if (home is { } h && Flat(h - pts[i]) < 200) continue;
                             spots.Add((pts[i], r, i));
                         }
                     }
+                if (spots.Count == 0) spots = steepSpots;
                 if (spots.Count > 0)
                 {
                     var (p, road, at) = spots[_rng.RandiRange(0, spots.Count - 1)];
                     var pts = towns!.Roads[road].Points;
                     Camp = Ground(p);
-                    for (int i = Math.Max(0, at - 40); i <= Math.Min(pts.Length - 1, at + 14); i += 2) _route.Add(Ground(pts[i]));
+                    // The patrol starts some 180 m up the road; 60 m of road beyond the spot. (Point spacing varies by road.)
+                    int from = at, to = at;
+                    for (float d = 0; from > 0 && d < 180; from--) d += Flat(pts[from] - pts[from - 1]);
+                    for (float d = 0; to < pts.Length - 1 && d < 60; to++) d += Flat(pts[to + 1] - pts[to]);
+                    var last = pts[from];
+                    _route.Add(Ground(last));
+                    for (int i = from + 1; i <= to; i++) if (Flat(pts[i] - last) >= 6 || i == to) { last = pts[i]; _route.Add(Ground(last)); }
+                    _routeOnRoad = true;
                     // Cover beside the road, off to one side.
                     var along = (pts[Math.Min(pts.Length - 1, at + 2)] - pts[Math.Max(0, at - 2)]) with { Y = 0 };
                     var side = new Vector3(-along.Z, 0, along.X).Normalized();
@@ -296,6 +331,7 @@ public partial class Mission
     {
         if (SpawnGuard == null || _route.Count < 2) return;
         int escort = ChainId == "colonel" ? (Chains.Flag("colonel", "spotted") ? 8 : 4) : 4;
+        if (ChainId == "colonel" && _routeOnRoad && _route.Count > 6) { SendColonelConvoy(escort); return; }
         if (ChainId == "colonel") Hud(escort > 4 ? "Radio: he heard you were asking about him. He's brought friends. Lots." : "Radio: the Colonel's on the road. Four men with him.");
         for (int k = 0; k < escort; k++)
         {
@@ -308,6 +344,56 @@ public partial class Mission
             if (k == 0) { _leader = g; g.Leader = true; if (ChainId == "colonel") g.Name = "Colonel_Vang"; }
         }
         GD.Print($"[mission] the patrol sets off, {Flat(_route[0] - Camp):0} m up the road");
+    }
+
+    /// <summary>
+    /// The Colonel drives: an escort jeep in front, his staff car (dark, red pennants) behind it, and if he heard you
+    /// were asking about him a second escort jeep at the back. They drive the road toward your ambush and stop together
+    /// at the first sign of trouble; the men get out and fight. The Colonel gets out too (he's not brave, but he's armed).
+    /// </summary>
+    private void SendColonelConvoy(int escort)
+    {
+        Hud(escort > 4 ? "Radio: the Colonel's convoy is on the road: his staff car and two jeeps of escort. He heard you were asking about him."
+                       : "Radio: the Colonel's convoy is on the road: his staff car with red pennants, an escort jeep in front.");
+        // Seats: front jeep, staff car (driver + the Colonel), rear jeep (spotted only).
+        var loads = escort > 4 ? new[] { 4, 2, 4 } : new[] { 3, 2 };
+        // The head of the column far enough along the route that the cars behind it are still on the road.
+        int startIdx = 1;
+        for (float d = 0; startIdx < _route.Count - 2 && d < (loads.Length - 1) * 18 + 4; startIdx++) d += Flat(_route[startIdx + 1] - _route[startIdx]);
+        for (int j = 0; j < loads.Length; j++)
+        {
+            bool staff = j == 1;
+            var at = DeadRecon.Vehicles.Jeep.BackAlong(_route, startIdx, j * 18);
+            var dir = (_route[startIdx + 1] - _route[startIdx]) with { Y = 0 };
+            Guard? first = null;
+            var jeep = new DeadRecon.Vehicles.Jeep
+            {
+                Player = Player, World = World, Name = staff ? "StaffCar" : $"EscortJeep{j + 1}",
+                StaffCar = staff, Paint = staff ? new Color(.1f, .11f, .1f) : null,
+            };
+            for (int k = 0; k < loads[j]; k++)
+            {
+                var g = SpawnGuard!(at + Vector3.Up * 2, false, guard => { guard.Route = _route; guard.RouteStart = startIdx; guard.Home = _route[startIdx]; });
+                Guards.Add(g); _targets.Add(g);
+                if (staff && k == 1) { _leader = g; g.Leader = true; g.Name = "Colonel_Vang"; }
+                if (k == 0)
+                {
+                    first = g;
+                    jeep.Terrain = g.Terrain;
+                    AddChild(jeep);
+                    // Each car faces along its own bit of road.
+                    var near = Enumerable.Range(0, _route.Count - 1).OrderBy(i => Flat(_route[i] - at)).First();
+                    var face = (_route[near + 1] - _route[near]) with { Y = 0 };
+                    jeep.PlaceAt(at, MathF.Atan2(face.X, face.Z));
+                    jeep.Route = _route; jeep.RouteIndex = startIdx + 1;
+                    jeep.Board(g, driver: true);
+                }
+                else jeep.Board(g);
+            }
+            ConvoyJeeps.Add(jeep);
+        }
+        DeadRecon.Vehicles.Jeep.LinkConvoy(ConvoyJeeps);
+        GD.Print($"[mission] the Colonel's convoy sets off: {ConvoyJeeps.Count} vehicles, {escort} escort, {Flat(_route[startIdx] - Camp):0} m up the road");
     }
 
     // ================================================================= the steps of the new operations

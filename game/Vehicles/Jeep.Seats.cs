@@ -69,7 +69,37 @@ public partial class Jeep
     public bool RouteBack;
     /// <summary>Stopping to let everyone out (and then standing there).</summary>
     public bool Halted { get; private set; }
-    private float _endWait;
+    private float _endWait, _stuck, _reversing;
+
+    /// <summary>Convoys: the jeep in front (keep a gap behind it), and the whole column (one halts, all halt).</summary>
+    public Jeep? Follow;
+    public List<Jeep>? Convoy;
+    /// <summary>Paint (a staff car is darker) and the pennants that say who's in it. Set before it's added.</summary>
+    public Color? Paint;
+    public bool StaffCar;
+
+    /// <summary>Make a column: each follows the one before, and they stop together.</summary>
+    public static void LinkConvoy(List<Jeep> jeeps)
+    {
+        for (int k = 0; k < jeeps.Count; k++) { jeeps[k].Convoy = jeeps; jeeps[k].Follow = k > 0 ? jeeps[k - 1] : null; }
+    }
+
+    /// <summary>A point <paramref name="back"/> metres behind <paramref name="idx"/> along a route (for lining up a column).</summary>
+    public static Vector3 BackAlong(List<Vector3> route, int idx, float back, bool reversed = false)
+    {
+        int step = reversed ? 1 : -1;
+        var p = route[idx];
+        for (int i = idx; back > 0; i += step)
+        {
+            int j = i + step;
+            if (j < 0 || j >= route.Count) { var d = (route[idx] - route[Math.Clamp(idx - step, 0, route.Count - 1)]) with { Y = 0 }; return p - (d.LengthSquared() > .01f ? d.Normalized() : Vector3.Forward) * back; }
+            var seg = route[j] - p; seg.Y = 0;
+            float len = seg.Length();
+            if (len >= back) return p + seg / len * back;
+            back -= len; p = route[j];
+        }
+        return p;
+    }
 
     public bool AiDriving => Driving != this && Route != null && HasDriver && !Halted && !EngineDead;
 
@@ -78,7 +108,8 @@ public partial class Jeep
     {
         if (Halted || Route == null) return;
         Halted = true;
-        GD.Print($"[jeep] enemy jeep halts: {why}");
+        GD.Print($"[jeep] {Name} halts: {why}");
+        if (Convoy != null) foreach (var j in Convoy) if (j != this && IsInstanceValid(j)) j.Halt("the convoy stopped");
     }
 
     private (float Throttle, float Steer, bool Handbrake) AiControls(float dt, float speed)
@@ -87,7 +118,7 @@ public partial class Jeep
         RouteIndex = Math.Clamp(RouteIndex, 0, pts.Count - 1);
         var target = pts[RouteIndex];
         var local = ToLocal(target);
-        if (new Vector2(local.X, local.Z).Length() < 7)
+        if (new Vector2(local.X, local.Z).Length() < 4.5f || (local.Z < 0 && new Vector2(local.X, local.Z).Length() < 12))   // (passed it: don't circle back)
         {
             int next = RouteIndex + (RouteBack ? -1 : 1);
             if (next < 0 || next >= pts.Count)
@@ -106,12 +137,32 @@ public partial class Jeep
         }
         // Steer at the next point (+X is the jeep's left); slow for bends; stop for someone in the road.
         float angle = MathF.Atan2(local.X, local.Z);
-        float cruise = Math.Abs(angle) > .45f ? 5 : 9;
+        float cruise = Math.Abs(angle) > .9f ? 3 : Math.Abs(angle) > .45f ? 5 : 9;
         var ahead = GlobalPosition + GlobalTransform.Basis.Z * 8;
         if (!Player.Dead && Player.Seat == null && Player.GlobalPosition.DistanceTo(ahead) < 5) { Halt("someone in the road"); return (0, 0, true); }
+        // In a column: wait for the one behind if it's dropped back...
+        if (Convoy != null && Convoy.IndexOf(this) is var me && me >= 0 && me + 1 < Convoy.Count && IsInstanceValid(Convoy[me + 1])
+            && !Convoy[me + 1].Wrecked && GlobalPosition.DistanceTo(Convoy[me + 1].GlobalPosition) > 32) cruise = Math.Min(cruise, 4);
+        // ...and keep 14-22 m behind the jeep in front (a wreck in front: stop).
+        if (Follow != null && IsInstanceValid(Follow))
+        {
+            if (Follow.Wrecked) { Halt("the jeep in front blew up"); return (0, 0, true); }
+            float gap = GlobalPosition.DistanceTo(Follow.GlobalPosition);
+            if (gap < 14) return (speed > .5f ? -1 : 0, Math.Clamp(angle * 1.6f, -1, 1), speed < 2);
+            if (gap < 22) cruise = Math.Min(cruise, Follow.LinearVelocity.Length());
+            else if (gap > 34) cruise += 2;
+        }
         float throttle = speed < cruise - 1 ? 1 : speed > cruise + 1 ? -.3f : .25f;
+        // Stuck (wedged on a bank, nose in a tree): back up a few metres, steering the other way, and try again.
+        if (_reversing > 0) { _reversing -= dt; return (-.7f, -Math.Clamp(angle * 1.6f, -1, 1), false); }
+        _stuck = throttle > 0 && speed < .6f ? _stuck + dt : 0;
+        if (_stuck > 3.5f) { _stuck = 0; _reversing = 1.8f; GD.Print($"[jeep] {Name} is stuck: backing up"); }
+        AiDebug = $"thr {throttle:0.0} ang {Mathf.RadToDeg(angle):0} cruise {cruise:0} spd {speed:0.0} tgt {new Vector2(local.X, local.Z).Length():0}m";
         return (throttle, Math.Clamp(angle * 1.6f, -1, 1), false);
     }
+
+    /// <summary>For tests: what the AI driver did last frame.</summary>
+    public string AiDebug = "";
 
     /// <summary>Halted and stopped: the guards get out (and go and look).</summary>
     private void Dismount()

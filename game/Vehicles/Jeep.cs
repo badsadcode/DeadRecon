@@ -86,7 +86,7 @@ public partial class Jeep : VehicleBody3D
         // (Godot's vehicles drive toward +Z; the parts below are laid out nose-to -Z, so the model is turned round.)
         var model = new Node3D { Name = "Model", RotationDegrees = new Vector3(0, 180, 0) };
         AddChild(model);
-        var olive = Mat(.26f, .29f, .18f, .7f); var dark = Mat(.12f, .13f, .09f); var canvas = Mat(.32f, .31f, .22f);
+        var olive = Paint is { } paint ? Mat(paint.R, paint.G, paint.B, .45f) : Mat(.26f, .29f, .18f, .7f); var dark = Mat(.12f, .13f, .09f); var canvas = Mat(.32f, .31f, .22f);
         void Box(Vector3 size, Vector3 at, Material m, Vector3? rot = null)
         {
             model.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = m, Position = at, RotationDegrees = rot ?? Vector3.Zero });
@@ -99,6 +99,16 @@ public partial class Jeep : VehicleBody3D
             Box(new Vector3(.36f, .08f, 1.1f), new Vector3(s * .82f, .9f, -1.2f), olive);   // wings
             Box(new Vector3(.36f, .08f, .9f), new Vector3(s * .82f, .95f, 1.25f), olive);
             Box(new Vector3(.12f, .12f, .05f), new Vector3(s * .45f, .9f, -1.86f), Mat(.9f, .88f, .7f, .2f));   // lamps
+        }
+        if (StaffCar)
+        {
+            // A staff car: little pennants on the front wings, so you know which one he's in.
+            var red = Mat(.7f, .1f, .08f, .8f);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Box(new Vector3(.02f, .45f, .02f), new Vector3(s * .82f, 1.16f, -1.6f), dark);
+                Box(new Vector3(.015f, .16f, .26f), new Vector3(s * .82f, 1.3f, -1.47f), red);
+            }
         }
         // Windscreen: a thin frame round a pane of glass (glass.gdshader: dirt, rain, wipers).
         var screen = new Node3D { Position = new Vector3(0, 1.3f, -.48f), RotationDegrees = new Vector3(-12, 0, 0) };
@@ -184,6 +194,7 @@ public partial class Jeep : VehicleBody3D
         if (AiDriving) (throttle, steer, handbrake) = AiControls(dt, speed);
         else if (Halted) { throttle = 0; handbrake = true; Dismount(); }
         if (EngineDead) throttle = 0;
+        AiRighten(dt);
         DamageTick(dt);
         if ((driving || AiDriving) && (throttle != 0 || steer != 0)) Sleeping = false;
         // Less steering at speed; S brakes when rolling forward, then reverses.
@@ -195,6 +206,10 @@ public partial class Jeep : VehicleBody3D
         bool braking = throttle < 0 && speed > 1 || throttle > 0 && speed < -1;
         // (Godot gives each driven wheel the whole engine_force: four of them, so a quarter each.)
         float pull = Math.Min(MaxForce, Power / Math.Max(Math.Abs(speed), 1)) / 4;
+        // Low gear: climbing slowly, the engine gets help equal to the hill (flat-ground feel unchanged; it could
+        // barely climb an 18-degree road before).
+        float climb = Math.Sign(throttle) * GlobalTransform.Basis.Z.Y;   // +: pointing up the way we want to go
+        if (climb > 0 && Math.Abs(speed) < 8) pull += Mass * 9.8f * climb * 1.1f * (1 - Math.Abs(speed) / 8) / 4;
         EngineForce = braking ? 0 : Math.Abs(speed) > TopSpeed && Math.Sign(speed) == Math.Sign(throttle) ? 0 : throttle * pull * (throttle < 0 ? .5f : 1);
         Brake = !driving && !AiDriving ? MaxBrake                                  // parked: handbrake on (it used to roll off downhill)
               : handbrake ? MaxBrake : braking ? MaxBrake * .9f : throttle == 0 ? 2.5f : 0;   // (a little engine braking)
@@ -387,7 +402,32 @@ public partial class Jeep : VehicleBody3D
     }
 
     /// <summary>Back on its wheels: rolled upright over a second, set down gently.</summary>
-    private void Righten()
+    /// <summary>Put it down on the ground at <paramref name="at"/> facing <paramref name="yaw"/>: high enough that no
+    /// wheel starts inside a slope (a road cut into a hillside rolled jeeps over at spawn). Call once it's in the tree.</summary>
+    public void PlaceAt(Vector3 at, float yaw)
+    {
+        var b = new Basis(Vector3.Up, yaw);
+        float top = World.HeightAt(at.X, at.Z);
+        foreach (var c in new[] { new Vector3(-.9f, 0, 1.4f), new Vector3(.9f, 0, 1.4f), new Vector3(-.9f, 0, -1.4f), new Vector3(.9f, 0, -1.4f) })
+        {
+            var p = at + b * c;
+            top = Math.Max(top, World.HeightAt(p.X, p.Z));
+        }
+        GlobalTransform = new Transform3D(b, at with { Y = top + .55f });
+    }
+
+    private float _onSide;
+
+    /// <summary>An enemy jeep on its side: after a few seconds the men heave it back over (as you can with F).</summary>
+    private void AiRighten(float dt)
+    {
+        if (Driving == this || Wrecked || Route == null || Freeze) { _onSide = 0; return; }
+        bool over = GlobalTransform.Basis.Y.Dot(Vector3.Up) < .45f && LinearVelocity.Length() < 1;
+        _onSide = over ? _onSide + dt : 0;
+        if (_onSide > 3) { _onSide = 0; Righten(quiet: true); }
+    }
+
+    private void Righten(bool quiet = false)
     {
         var yaw = MathF.Atan2(GlobalTransform.Basis.Z.X, GlobalTransform.Basis.Z.Z);
         var at = GlobalPosition; at.Y = World.HeightAt(at.X, at.Z) + .9f;
@@ -395,8 +435,8 @@ public partial class Jeep : VehicleBody3D
         var tw = CreateTween();
         tw.TweenProperty(this, "global_transform", new Transform3D(new Basis(Vector3.Up, yaw), at), 1.1f).SetTrans(Tween.TransitionType.Sine);
         tw.TweenCallback(Callable.From(() => { Freeze = false; Sleeping = false; LinearVelocity = Vector3.Zero; AngularVelocity = Vector3.Zero; }));
-        DeadRecon.UI.Hud.Toast("Hnngh... and over she goes.");
-        GD.Print("[jeep] pushed back over");
+        if (!quiet) DeadRecon.UI.Hud.Toast("Hnngh... and over she goes.");
+        GD.Print($"[jeep] {Name} pushed back over");
     }
     private ShaderMaterial _glass = null!;
     private readonly List<Node3D> _wipers = new();

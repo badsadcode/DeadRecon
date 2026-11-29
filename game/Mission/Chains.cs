@@ -31,7 +31,7 @@ public static class Chains
                     "\"...the Colonel takes the river road, with his escort...\" Got it. Now we wait for him."),
                 new Part(Mission.Op.Ambush,
                     "Colonel Vang is on the road with his escort. Be there first.",
-                    "Colonel Vang is walking the road with his escort (his car broke down; it's that kind of army). The man in front is him. He doesn't reach the end of the road.",
+                    "Colonel Vang drives this road today: his staff car (the dark one with red pennants) behind an escort jeep. Get there first and stop the convoy. He doesn't reach the end of the road.",
                     "Colonel Vang will not be running this valley."),
             }),
         new("ricetax", "The Rice Tax", 10,

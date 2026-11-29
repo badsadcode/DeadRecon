@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest"));
 		DeadRecon.People.Support.Persist = !testing;   // tests neither read nor write your saved villages
 		DeadRecon.People.Support.Load(_world.Name);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -432,6 +432,7 @@ public partial class Main : Node3D
 		if (Arg("handlingtest", "") != "") _ = RunHandlingTest(Arg("handlingtest", ""));
 		if (Arg("jeep2test", "") != "") _ = RunJeep2Test(Arg("jeep2test", ""));
 		if (Arg("talktest", "") != "") _ = RunTalkTest(Arg("talktest", ""));
+		if (Arg("convoytest", "") != "") _ = RunConvoyTest(Arg("convoytest", ""), Arg("spotted", "") != "");
 		string sbTest = Arg("squadbasetest", "");
 		if (sbTest != "") _ = RunSquadBaseTest(sbTest);
 		string opTest = Arg("optest", "");
@@ -1678,6 +1679,63 @@ public partial class Main : Node3D
 	/// <summary>Vehicles phase 2: shooting a jeep (tyre, engine, fire), your squad riding along, an enemy jeep patrol
 	/// that drives the road and stops and gets out when it hears a shot.</summary>
 	/// <summary>The talk log: lines said nearby land on the HUD and fade; far away ones don't; Y opens the history.</summary>
+	private static int _convoyStage;
+
+	/// <summary>The Colonel's convoy: escort jeep + staff car (+ a rear jeep if spotted) drive to the ambush, keep their
+	/// gaps, and all stop and dismount at a shot.</summary>
+	private async Task RunConvoyTest(string dir, bool spotted)
+	{
+		Directory.CreateDirectory(dir);
+		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		async Task Seconds(double t) => await ToSignal(GetTree().CreateTimer(t), SceneTreeTimer.SignalName.Timeout);
+		async Task Shot(string name)
+		{
+			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+			GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+		}
+		_walker.Invulnerable = true;
+		for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+		if (_convoyStage == 0)
+		{
+			var at = _mission.Camp + new Vector3(320, 0, 0); at.Y = _world.HeightAt(at.X, at.Z);
+			for (int k = 0; k < 20 && DeadRecon.Base.HomeBase.Saved == null; k++) DeadRecon.Base.HomeBase.Establish(at + new Vector3(k * 15, 0, 0), 0, _world);
+			var home = DeadRecon.Base.HomeBase.Saved!;
+			home.ChainId = "colonel"; home.ChainPart = 2;
+			if (spotted) home.ChainFlags.Add("colonel:spotted");
+			Mission.Next = (Mission.Op.Ambush, 777); Mission.NextChain = ("colonel", 2);
+			_convoyStage = 1; GetTree().ReloadCurrentScene(); return;
+		}
+		_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+		_time.Frozen = true; _time.Hour = 10;
+		_mission.TestSkipStep();   // in position: the convoy sets off
+		await Seconds(.5);
+		var jeeps = _mission.ConvoyJeeps;
+		GD.Print($"[convoy] {jeeps.Count} vehicles: {string.Join(", ", jeeps.Select(j => $"{j.Name} ({j.Riders.Count()} aboard)"))}; Colonel in the staff car: {jeeps.FirstOrDefault(j => j.StaffCar)?.Riders.Any(r => r.Name == "Colonel_Vang")}");
+		if (jeeps.Count == 0) { GetTree().Quit(); return; }
+		var c = jeeps[0];
+		_walker.SetFlying(true); _walker.GlobalPosition = c.GlobalPosition + new Vector3(0, 30, 0);
+		for (int f = 0; f < 2400 && (_trees.Pending > 0 || !_terrain.Settled || !_terrain.HasCollisionAt(c.GlobalPosition)); f++) await Frames(1);
+		var starts = jeeps.Select(j => j.GlobalPosition).ToList();
+		var cam = new Camera3D { Fov = 55 }; AddChild(cam);
+		for (int t = 0; t < 4; t++)
+		{
+			await Seconds(3);
+			_walker.GlobalPosition = jeeps[0].GlobalPosition + new Vector3(0, 30, 0);
+			GD.Print($"[convoy] t={3 * (t + 1)} s: moved {string.Join(", ", jeeps.Select((j, i) => $"{j.GlobalPosition.DistanceTo(starts[i]):0} m"))}; gaps {string.Join(", ", jeeps.Skip(1).Select(j => $"{j.GlobalPosition.DistanceTo(j.Follow!.GlobalPosition):0} m"))}; {jeeps[0].LinearVelocity.Length() * 3.6f:0} km/h; lead frozen {jeeps[0].Freeze}, halted {jeeps[0].Halted}, ai {jeeps[0].AiDriving}, route {jeeps[0].RouteIndex}/{jeeps[0].Route?.Count}; {jeeps[0].AiDebug}; tilt {Mathf.RadToDeg(jeeps[0].GlobalTransform.Basis.Y.AngleTo(Vector3.Up)):0}°, grade ahead {(jeeps[0].Route![Math.Min(jeeps[0].RouteIndex + 2, jeeps[0].Route.Count - 1)].Y - jeeps[0].GlobalPosition.Y):0.0} m");
+		}
+		cam.GlobalPosition = jeeps[0].GlobalPosition + jeeps[0].GlobalTransform.Basis * new Vector3(4, 0, 7) + Vector3.Up * 5; cam.LookAt(jeeps[0].GlobalPosition + Vector3.Up); cam.MakeCurrent();
+		await Shot("0_lead");
+		var mid = jeeps[jeeps.Count / 2];
+		cam.GlobalPosition = mid.GlobalPosition + mid.GlobalTransform.Basis * new Vector3(10, 0, 8) + Vector3.Up * 12; cam.LookAt(mid.GlobalPosition + Vector3.Up); cam.MakeCurrent();
+		await Shot("1_convoy");
+		DeadRecon.Combat.Hearing.Make(jeeps[0].GlobalPosition + new Vector3(25, 0, 0), DeadRecon.Combat.Hearing.Gunshot, _walker);
+		await Seconds(5);
+		GD.Print($"[convoy] after a shot: halted {string.Join(", ", jeeps.Select(j => j.Halted))}; aboard {jeeps.Sum(j => j.Riders.Count())}; Colonel {(_mission.Guards.FirstOrDefault(g => g.Name == "Colonel_Vang") is { } v ? v.State.ToString() + (v.Riding != null ? " (still seated)" : "") : "missing")}");
+		cam.GlobalPosition = mid.GlobalPosition + mid.GlobalTransform.Basis * new Vector3(10, 0, 8) + Vector3.Up * 12; cam.LookAt(mid.GlobalPosition + Vector3.Up);
+		await Shot("2_dismounted");
+		GetTree().Quit();
+	}
+
 	private async Task RunTalkTest(string dir)
 	{
 		Directory.CreateDirectory(dir);

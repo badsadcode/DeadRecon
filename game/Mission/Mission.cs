@@ -951,6 +951,12 @@ public partial class Mission : Node3D
         }
     }
 
+    /// <summary>For tests: finish just the step you're on.</summary>
+    public void TestSkipStep()
+    {
+        if (Now is { } step && !step.IsExtract) { step.TestDo(); if (State is Phase.Intel or Phase.Extract) NextStep(); }
+    }
+
     /// <summary>For tests: the prisoner (Prisoner operations).</summary>
     public Villager? Prisoner => _prisoner;
 
