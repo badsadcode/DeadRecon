@@ -153,6 +153,7 @@ public partial class Guard : CharacterBody3D, IDamageable
 
     public override void _Ready()
     {
+        CollisionLayer = 2; CollisionMask = 3;   // actors
         All.Add(this);
         _rng.Seed = (ulong)(Home.X * 73856093 + Home.Z * 19349663);
         AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = .32f, Height = 1.8f }, Position = new Vector3(0, .9f, 0) });

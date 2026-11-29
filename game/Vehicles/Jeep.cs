@@ -24,7 +24,9 @@ public partial class Jeep : VehicleBody3D
     /// <summary>You've driven it: it's yours now (saved where you leave it).</summary>
     public bool Yours;
 
-    private const float MaxForce = 2600, MaxBrake = 40, MaxSteer = .55f, TopSpeed = 19;   // ~70 km/h on a road
+    // A 1.1 t jeep with a ~52 kW engine: strong pull from a standstill (traction-limited), easing off with speed;
+    // rolling resistance and air drag; ~80 km/h flat out on a road.
+    private const float MaxForce = 3400, Power = 52000, MaxBrake = 45, MaxSteer = .5f, TopSpeed = 22;
     private readonly List<VehicleWheel3D> _wheels = new();
     private AudioStreamPlayer3D _engine = null!;
     private Node3D _seat = null!;
@@ -36,7 +38,8 @@ public partial class Jeep : VehicleBody3D
         All.Add(this);
         Mass = 1100;
         CenterOfMassMode = CenterOfMassModeEnum.Custom;
-        CenterOfMass = new Vector3(0, .35f, 0);
+        CenterOfMass = new Vector3(0, .05f, -.05f);   // low (game cars roll over far too easily otherwise), a touch forward
+        AngularDamp = .6f;
         CollisionLayer = 1; CollisionMask = 1;
         ContinuousCd = true;
         BuildBody();
@@ -45,8 +48,10 @@ public partial class Jeep : VehicleBody3D
             var w = new VehicleWheel3D
             {
                 Position = new Vector3(x, .42f, z), UseAsSteering = front, UseAsTraction = true,
-                WheelRadius = .38f, WheelRestLength = .18f, SuspensionTravel = .22f, SuspensionStiffness = 38, SuspensionMaxForce = 9000,
-                DampingCompression = .9f, DampingRelaxation = 1.3f, WheelFrictionSlip = 2.4f, WheelRollInfluence = .15f,
+                // (Godot's guide: damping ~0.3 compression / 0.5 relaxation for a normal car; the old 0.9/1.3 was so
+                // overdamped the wheels skittered over every bump. Less grip: a hard turn slides instead of rolling.)
+                WheelRadius = .38f, WheelRestLength = .2f, SuspensionTravel = .25f, SuspensionStiffness = 55, SuspensionMaxForce = 12000,
+                DampingCompression = .35f, DampingRelaxation = .55f, WheelFrictionSlip = front ? 1.55f : 1.4f, WheelRollInfluence = .04f,
             };
             var tyre = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = .38f, BottomRadius = .38f, Height = .26f, RadialSegments = 14 }, MaterialOverride = Mat(.08f, .08f, .07f, .95f) };
             tyre.RotationDegrees = new Vector3(0, 0, 90);
@@ -156,7 +161,16 @@ public partial class Jeep : VehicleBody3D
             DeadRecon.UI.Hud.Prompt("F   Drive the jeep");
             if (fPressed) { GetIn(); return; }
         }
-        if (driving && fPressed && Math.Abs(speed) < 4) { GetOut(); return; }
+        bool flipped = GlobalTransform.Basis.Y.Y < .45f;
+        if (driving && fPressed && (Math.Abs(speed) < 4 || flipped)) { GetOut(); return; }
+        if (driving && flipped && _flipNote <= 0) { _flipNote = 6; DeadRecon.UI.Hud.Toast("You've rolled it. Get out (F) and push it back over."); }
+        _flipNote -= dt;
+        // On foot beside a jeep on its side or roof: push it back over.
+        if (!driving && flipped && Driving == null && !Player.Dead && Player.Seat == null && Player.GlobalPosition.DistanceTo(GlobalPosition) < 3.5f && LinearVelocity.Length() < 1)
+        {
+            DeadRecon.UI.Hud.Prompt("F   Push it back over");
+            if (fPressed) { Righten(); return; }
+        }
         // Controls.
         float throttle = 0, steer = 0; bool handbrake = false;
         if (driving && captured && !Player.Dead)
@@ -168,11 +182,21 @@ public partial class Jeep : VehicleBody3D
         if (driving && Player.Dead) GetOut();
         if (driving && (throttle != 0 || steer != 0)) Sleeping = false;
         // Less steering at speed; S brakes when rolling forward, then reverses.
-        _steer = Mathf.MoveToward(_steer, steer * MaxSteer * (1 - Math.Min(Math.Abs(speed) / 30, .6f)), dt * 2.2f);
+        // Full lock when parking, gentle at speed; it turns in briskly and comes back to centre faster still.
+        float lockAt = MaxSteer / (1 + Math.Abs(speed) / 6);
+        float want = steer * lockAt;
+        _steer = Mathf.MoveToward(_steer, want, dt * (want == 0 || Math.Sign(want) != Math.Sign(_steer) ? 3.5f : 1.8f));
         Steering = _steer;
         bool braking = throttle < 0 && speed > 1 || throttle > 0 && speed < -1;
-        EngineForce = braking ? 0 : Math.Abs(speed) > TopSpeed && Math.Sign(speed) == Math.Sign(throttle) ? 0 : throttle * MaxForce * (throttle < 0 ? .6f : 1);
-        Brake = handbrake ? MaxBrake : braking ? MaxBrake * .8f : throttle == 0 ? 3 : 0;
+        // (Godot gives each driven wheel the whole engine_force: four of them, so a quarter each.)
+        float pull = Math.Min(MaxForce, Power / Math.Max(Math.Abs(speed), 1)) / 4;
+        EngineForce = braking ? 0 : Math.Abs(speed) > TopSpeed && Math.Sign(speed) == Math.Sign(throttle) ? 0 : throttle * pull * (throttle < 0 ? .5f : 1);
+        Brake = !driving ? MaxBrake                                  // parked: handbrake on (it used to roll off downhill)
+              : handbrake ? MaxBrake : braking ? MaxBrake * .9f : throttle == 0 ? 2.5f : 0;   // (a little engine braking)
+        // Rolling resistance and air drag.
+        var vel = LinearVelocity;
+        ApplyCentralForce(-vel * 30 - vel * vel.Length() * .9f);
+        AntiRoll(dt);
         // Off the road it bogs a little (mud, roots, ferns).
         if (Towns() is { } towns && towns.RoadAt(GlobalPosition.X, GlobalPosition.Z) < .3f) EngineForce *= .7f;
         Trunks(dt);
@@ -205,7 +229,8 @@ public partial class Jeep : VehicleBody3D
     private bool Clear(Vector3 at)
     {
         var xf = new Transform3D(GlobalTransform.Basis, at).TranslatedLocal(new Vector3(0, .9f, .1f));
-        var q = new PhysicsShapeQueryParameters3D { Shape = new BoxShape3D { Size = new Vector3(1.7f, .8f, 3.7f) }, Transform = xf, Exclude = new Godot.Collections.Array<Rid> { GetRid() } };
+        // (The world only, layer 1: people and animals standing by it don't count as "stuck in something".)
+        var q = new PhysicsShapeQueryParameters3D { Shape = new BoxShape3D { Size = new Vector3(1.7f, .8f, 3.7f) }, Transform = xf, Exclude = new Godot.Collections.Array<Rid> { GetRid() }, CollisionMask = 1 };
         foreach (var hit in GetWorld3D().DirectSpaceState.IntersectShape(q, 8))
             if (hit["collider"].AsGodotObject() is Node n && !n.IsInGroup("terrain") && n != Player) return false;
         return !Foliage.TrunksNear(at, 2.4f).Any(t => t.TrunkRadius > .12f);
@@ -335,7 +360,36 @@ public partial class Jeep : VehicleBody3D
         GD.Print("[jeep] out");
     }
 
-    private uint _playerLayer = 1;
+    private uint _playerLayer = 2;
+    private float _flipNote;
+
+    /// <summary>An anti-roll bar, as a torque against the body's lean (and a damper on the roll rate): it leans in
+    /// a corner, it doesn't fall over in one.</summary>
+    private void AntiRoll(float dt)
+    {
+        var b = GlobalTransform.Basis;
+        if (b.Y.Y < .3f) return;                        // already over: no bar holds that
+        float roll = b.X.Y;                              // how far the side axis has tipped
+        var fwd = b.Z;
+        float rollRate = AngularVelocity.Dot(fwd);
+        ApplyTorque(fwd * (roll * 9000 - rollRate * 1800));
+        // Pitch a little too (it shouldn't nose-dive into ditches).
+        float pitch = -b.Z.Y; var side = b.X;
+        ApplyTorque(side * (-pitch * 2500 - AngularVelocity.Dot(side) * 600));
+    }
+
+    /// <summary>Back on its wheels: rolled upright over a second, set down gently.</summary>
+    private void Righten()
+    {
+        var yaw = MathF.Atan2(GlobalTransform.Basis.Z.X, GlobalTransform.Basis.Z.Z);
+        var at = GlobalPosition; at.Y = World.HeightAt(at.X, at.Z) + .9f;
+        Freeze = true;
+        var tw = CreateTween();
+        tw.TweenProperty(this, "global_transform", new Transform3D(new Basis(Vector3.Up, yaw), at), 1.1f).SetTrans(Tween.TransitionType.Sine);
+        tw.TweenCallback(Callable.From(() => { Freeze = false; Sleeping = false; LinearVelocity = Vector3.Zero; AngularVelocity = Vector3.Zero; }));
+        DeadRecon.UI.Hud.Toast("Hnngh... and over she goes.");
+        GD.Print("[jeep] pushed back over");
+    }
     private ShaderMaterial _glass = null!;
     private readonly List<Node3D> _wipers = new();
     /// <summary>0..1: mud or dust on the windscreen.</summary>

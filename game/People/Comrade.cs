@@ -56,7 +56,7 @@ public partial class Comrade : CharacterBody3D, IDamageable
         _rng.Seed = (ulong)Person.GetHashCode();
         AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = .32f, Height = 1.8f }, Position = new Vector3(0, .9f, 0) });
         FloorMaxAngle = Mathf.DegToRad(50);
-        CollisionLayer = 1; CollisionMask = 1;
+        CollisionLayer = 2; CollisionMask = 3;   // actors (see Jeep: vehicles ignore people and animals)
         var def = WeaponDef.Get(WeaponId);
         if (ResourceLoader.Exists(CharacterScene))
         {

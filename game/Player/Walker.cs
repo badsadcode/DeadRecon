@@ -95,6 +95,7 @@ public partial class Walker : CharacterBody3D, IDamageable
 
     public override void _Ready()
     {
+        CollisionLayer = 2; CollisionMask = 3;   // actors: you bump into jeeps, jeeps don't feel you
         AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = .35f, Height = 1.8f }, Position = new Vector3(0, .9f, 0) });
         Camera = new Camera3D { Position = new Vector3(0, EyeHeight, 0), Near = .05f, Far = 9000f, Fov = 70f };
         AddChild(Camera);

@@ -275,7 +275,7 @@ public partial class Weapon : Node3D
         if (best != null) { best.Bashed(Walker.GlobalPosition); hit = true; }
         else
         {
-            var q = PhysicsRayQueryParameters3D.Create(cam.Origin, cam.Origin + fwd * 2.2f, 1, new Godot.Collections.Array<Rid> { Walker.GetRid() });
+            var q = PhysicsRayQueryParameters3D.Create(cam.Origin, cam.Origin + fwd * 2.2f, 3, new Godot.Collections.Array<Rid> { Walker.GetRid() });   // world and actors
             var res = GetWorld3D().DirectSpaceState.IntersectRay(q);
             if (res.Count > 0)
             {

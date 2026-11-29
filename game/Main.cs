@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest"));
 		DeadRecon.People.Support.Persist = !testing;   // tests neither read nor write your saved villages
 		DeadRecon.People.Support.Load(_world.Name);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -429,6 +429,7 @@ public partial class Main : Node3D
 		if (Arg("tacticstest", "") != "") _ = RunTacticsTest(Arg("tacticstest", ""));
 		if (Arg("chaintest", "") != "") _ = RunChainTest(Arg("chaintest", ""));
 		if (Arg("jeeptest", "") != "") _ = RunJeepTest(Arg("jeeptest", ""));
+		if (Arg("handlingtest", "") != "") _ = RunHandlingTest(Arg("handlingtest", ""));
 		string sbTest = Arg("squadbasetest", "");
 		if (sbTest != "") _ = RunSquadBaseTest(sbTest);
 		string opTest = Arg("optest", "");
@@ -1670,6 +1671,80 @@ public partial class Main : Node3D
 
 	/// <summary>The jeep: a checkpoint's jeep, get in, drive down the road, steer, drive into the trees, a guard hears
 	/// it, get out. Photos from outside and from the driver's seat.</summary>
+	/// <summary>Handling, measured: 0-50 km/h, top speed, a hard turn at speed and a slalom (lean, rollover?), people
+	/// and a dog walking into it (does it move?), a deliberate rollover and pushing it back.</summary>
+	private async Task RunHandlingTest(string dir)
+	{
+		Directory.CreateDirectory(dir);
+		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		async Task Seconds(double t) => await ToSignal(GetTree().CreateTimer(t), SceneTreeTimer.SignalName.Timeout);
+		void Key(Godot.Key k, bool down) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = down });
+		async Task Tap(Godot.Key k) { Key(k, true); await Frames(3); Key(k, false); await Frames(3); }
+		_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+		_time.Frozen = true; _time.Hour = 10;
+		_walker.Invulnerable = true;
+		Input.MouseMode = Input.MouseModeEnum.Captured;
+		foreach (var g in _guards) { g.SetPhysicsProcess(false); g.SetProcess(false); }
+		for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+		var jeep = DeadRecon.Vehicles.Jeep.All.OrderBy(j => j.GlobalPosition.DistanceTo(_walker.GlobalPosition)).First();
+		var jp = jeep.GlobalPosition;
+		_walker.SetFlying(true); _walker.GlobalPosition = jp + Vector3.Up * 15;
+		for (int f = 0; f < 2400 && (_trees.Pending > 0 || !_terrain.Settled || !_terrain.HasCollisionAt(jp)); f++) await Frames(1);
+		await Seconds(2);
+		_walker.SetFlying(false);
+		// Nobody touching it, 2 s (does it creep?). Then people and a dog walk into it.
+		var pBase = jeep.GlobalPosition; await Seconds(2);
+		GD.Print($"[handling] left alone 2 s: moved {(jeep.GlobalPosition - pBase).Length():0.00} m");
+		var p0 = jeep.GlobalPosition;
+		var side = jeep.GlobalTransform.Basis.X;
+		for (int f = 0; f < 120; f++) { _walker.Velocity = -side * 4; _walker.GlobalPosition = jeep.GlobalPosition + side * (1.1f - f * .01f) + Vector3.Up * .2f; await Frames(1); }
+		var pet = _wildlife!.SpawnPet(jeep.GlobalPosition + side * 3);
+		for (int f = 0; f < 120 && pet != null; f++) { pet.GlobalPosition = jeep.GlobalPosition + side * (1.2f - f * .01f); await Frames(1); }
+		GD.Print($"[handling] pushed by you and the dog: the jeep moved {(jeep.GlobalPosition - p0).Length():0.00} m");
+		pet?.QueueFree();
+		// In; flat out.
+		_walker.GlobalPosition = jeep.GlobalPosition + side * 1.5f + Vector3.Up * .3f;
+		await Frames(3); await Tap(Godot.Key.F);
+		float maxLean = 0, t50 = -1, top = 0; var t0 = Time.GetTicksMsec();
+		Key(Godot.Key.W, true);
+		for (int f = 0; f < 60 * 8; f++)
+		{
+			await Frames(1);
+			float kmh = jeep.LinearVelocity.Length() * 3.6f; top = Math.Max(top, kmh);
+			if (t50 < 0 && kmh >= 50) t50 = (Time.GetTicksMsec() - t0) / 1000f;
+			if (f % 120 == 119) GD.Print($"[handling]   {(f + 1) / 60} s: {kmh:0} km/h, still on the road {(_towns.RoadAt(jeep.GlobalPosition.X, jeep.GlobalPosition.Z) > .3f)}");
+		}
+		GD.Print($"[handling] 0-50 km/h: {t50:0.0} s; top speed in 8 s: {top:0} km/h");
+		// Hard left at speed, 2 s.
+		Key(Godot.Key.A, true);
+		for (int f = 0; f < 120; f++) { await Frames(1); maxLean = Math.Max(maxLean, Mathf.RadToDeg(MathF.Asin(Math.Clamp(Math.Abs(jeep.GlobalTransform.Basis.X.Y), 0, 1)))); }
+		Key(Godot.Key.A, false);
+		GD.Print($"[handling] hard turn at {top:0} km/h: max lean {maxLean:0} deg; on its wheels {jeep.GlobalTransform.Basis.Y.Y > .45f}");
+		// Slalom: 6 s.
+		maxLean = 0;
+		for (int k = 0; k < 6; k++)
+		{
+			var key = k % 2 == 0 ? Godot.Key.D : Godot.Key.A;
+			Key(key, true);
+			for (int f = 0; f < 60; f++) { await Frames(1); maxLean = Math.Max(maxLean, Mathf.RadToDeg(MathF.Asin(Math.Clamp(Math.Abs(jeep.GlobalTransform.Basis.X.Y), 0, 1)))); }
+			Key(key, false);
+		}
+		Key(Godot.Key.W, false);
+		GD.Print($"[handling] slalom: max lean {maxLean:0} deg; on its wheels {jeep.GlobalTransform.Basis.Y.Y > .45f}; speed {jeep.LinearVelocity.Length() * 3.6f:0} km/h");
+		Key(Godot.Key.Space, true); await Seconds(3); Key(Godot.Key.Space, false);
+		await Tap(Godot.Key.F);
+		// Roll it on purpose, then push it back over.
+		var onSide = jeep.GlobalTransform; onSide.Basis = onSide.Basis.Rotated(onSide.Basis.Z.Normalized(), 1.6f); onSide.Origin += Vector3.Up * 1.2f;
+		jeep.GlobalTransform = onSide; jeep.Sleeping = false;
+		await Seconds(4);
+		GD.Print($"[handling] rolled it: upright {jeep.GlobalTransform.Basis.Y.Y:0.00}");
+		_walker.GlobalPosition = jeep.GlobalPosition + Vector3.Right * 2.5f + Vector3.Up * .3f;
+		await Frames(5); await Tap(Godot.Key.F);
+		await Seconds(2);
+		GD.Print($"[handling] pushed back: upright {jeep.GlobalTransform.Basis.Y.Y:0.00}, frozen {jeep.Freeze}");
+		GetTree().Quit();
+	}
+
 	private async Task RunJeepTest(string dir)
 	{
 		Directory.CreateDirectory(dir);

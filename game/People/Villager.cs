@@ -99,7 +99,7 @@ public partial class Villager : CharacterBody3D, IDamageable
         _rng.Seed = (ulong)Seed;
         AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = .3f, Height = 1.7f }, Position = new Vector3(0, .85f, 0) });
         FloorMaxAngle = Mathf.DegToRad(50);
-        CollisionLayer = 1; CollisionMask = 1;
+        CollisionLayer = 2; CollisionMask = 3;   // actors
         if (ResourceLoader.Exists(CharacterScene))
         {
             _body = new SoldierBody { CharacterScene = CharacterScene, GunScene = "" };
