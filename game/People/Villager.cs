@@ -551,6 +551,7 @@ public partial class Villager : CharacterBody3D, IDamageable
         if (State is Doing.Dead) return;
         _bubble.Text = line;
         _bubbleLeft = 4;
+        if (Visible) DeadRecon.UI.TalkLog.Heard(Person != "" ? Person : "Villager", line, DeadRecon.UI.TalkLog.Who.Villager, GlobalPosition);
         if (Player.GlobalPosition.DistanceTo(GlobalPosition) < 60 && Visible)
         {
             _voice.Stream = DeadRecon.Audio.Synth.Voice(line, _voicePitch, Seed);

@@ -75,7 +75,80 @@ public partial class Hud : Control
             if (age > 1.6f) _hurts.RemoveAt(i); else _hurts[i] = (b, age);
         }
         if (_hitMarker >= 0) { _hitMarker += dt; if (_hitMarker > .3f) _hitMarker = -1; }
+        TalkLog.Listener = Player.GlobalPosition; TalkLog.HasListener = true;
+        if (TalkLog.Open && (KitScreen.IsOpen || Player.Dead)) TalkLog.Open = false;
         QueueRedraw();
+    }
+
+    /// <summary>Y: open or close the talk history (Esc closes it too).</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Echo: false } k || KitScreen.IsOpen || _dialogOpen) return;
+        if (k.PhysicalKeycode == Key.Y) { TalkLog.Open = !TalkLog.Open; GetViewport().SetInputAsHandled(); }
+        else if (k.PhysicalKeycode == Key.Escape && TalkLog.Open) { TalkLog.Open = false; GetViewport().SetInputAsHandled(); }
+    }
+
+    /// <summary>Split a line to fit a width (the font's own measure).</summary>
+    private List<string> WrapText(string s, int size, float width)
+    {
+        var lines = new List<string>();
+        var cur = "";
+        foreach (var word in s.Split(' '))
+        {
+            var t = cur == "" ? word : cur + " " + word;
+            if (cur != "" && _font.GetStringSize(t, HorizontalAlignment.Left, -1, size).X > width) { lines.Add(cur); cur = word; }
+            else cur = t;
+        }
+        if (cur != "") lines.Add(cur);
+        return lines;
+    }
+
+    /// <summary>
+    /// The talk log, left of screen above the squad rows: the last few lines anyone said within earshot, fading
+    /// after a few seconds. Y opens the whole history (most recent at the bottom).
+    /// </summary>
+    private void DrawTalk(Vector2 size)
+    {
+        const int Fs = 15; const float Lh = 19, W = 470, Show = 7, Fade = 1.5f;
+        float x = 30, bottom = size.Y - 215;
+        var all = TalkLog.Entries;
+        double now = TalkLog.Now;
+        if (TalkLog.Open)
+        {
+            // Fit the panel to what there is (up to most of the left side of the screen).
+            float limit = Math.Max(150, size.Y * .2f), need = 0;
+            for (int i = all.Count - 1; i >= 0 && need < bottom - limit; i--) need += WrapText($"{all[i].Speaker}: {all[i].Line}", Fs, W - 50).Count * Lh;
+            float top = Math.Max(limit, bottom - Math.Max(need, Lh));
+            DrawRect(new Rect2(x - 12, top - 34, W + 24, bottom - top + 58), new Color(0, 0, 0, .55f));
+            Text(new Vector2(x, top - 12), "WHAT YOU OVERHEARD", 13, Amber);
+            Text(new Vector2(x, bottom + 18), "Y / ESC   close", 12, Dim);
+            float y = bottom;
+            if (all.Count == 0) Text(new Vector2(x, y), "Nobody's said anything you could hear.", Fs, Dim);
+            for (int i = all.Count - 1; i >= 0 && y > top + 6; i--)
+            {
+                var e = all[i];
+                var rows = WrapText($"{e.Speaker}: {e.Line}", Fs, W - 50);
+                for (int r = rows.Count - 1; r >= 0 && y > top + 6; r--, y -= Lh)
+                {
+                    if (r == 0) Text(new Vector2(x, y), e.Clock, 11, Dim);
+                    Text(new Vector2(x + 44, y), rows[r], Fs, r == 0 ? TalkLog.Colour(e.Kind) : new Color(TalkLog.Colour(e.Kind), .85f));
+                }
+            }
+            return;
+        }
+        {
+            float y = bottom; int shown = 0;
+            for (int i = all.Count - 1; i >= 0 && shown < 5; i--, shown++)
+            {
+                var e = all[i];
+                float age = (float)(now - e.At);
+                if (age > Show) break;
+                float a = Math.Clamp((Show - age) / Fade, 0, 1) * Math.Clamp(age * 4, 0, 1);
+                var rows = WrapText($"{e.Speaker}: {e.Line}", Fs, W);
+                for (int r = rows.Count - 1; r >= 0; r--, y -= Lh)
+                    Text(new Vector2(x, y), rows[r], Fs, new Color(TalkLog.Colour(e.Kind), a));
+            }
+        }
     }
 
     /// <summary>Compass bearing (degrees, 0 = north = -Z, 90 = east = +X) of a direction.</summary>
@@ -152,6 +225,7 @@ public partial class Hud : Control
 
         var size = GetViewportRect().Size;
         var centre = size / 2;
+        if (!KitScreen.IsOpen && !Player.Dead) DrawTalk(size);
         if (Player.Down && !KitScreen.IsOpen) { DrawDown(size); return; }
         if (Player.Dead || KitScreen.IsOpen) return;
 
@@ -195,6 +269,7 @@ public partial class Hud : Control
             int dressings = kit.Medical;
             Text(hp + new Vector2(0, 30), kit.Venom > 0 ? $"VENOM!  H x{dressings}" : kit.Healing ? "PATCHING UP..." : $"H   DRESSINGS x{dressings}", 13, kit.Venom > 0 ? Danger : kit.Healing ? Amber : dressings == 0 ? new Color(Danger, .8f) : Dim);
             Text(hp + new Vector2(150, 30), "TAB   KIT", 13, Dim);
+            Text(hp + new Vector2(240, 30), "Y   TALK", 13, Dim);
         }
 
         // The rifle (bottom right): a picture of it as fitted, rounds, magazines, mode and what's on it.

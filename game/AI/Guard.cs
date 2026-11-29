@@ -1266,6 +1266,7 @@ public partial class Guard : CharacterBody3D, IDamageable, DeadRecon.Vehicles.IR
         if (State == Mood.Dead) return;
         _bubble.Text = line;
         _bubbleLeft = 3.8f;
+        DeadRecon.UI.TalkLog.Heard(Speaker, line, DeadRecon.UI.TalkLog.Who.Enemy, GlobalPosition);
         if (_voice != null && Target.GlobalPosition.DistanceTo(GlobalPosition) < 80)
         {
             _voice.Stream = DeadRecon.Audio.Synth.Voice(line, _voicePitch, _voiceSeed);
@@ -1273,6 +1274,9 @@ public partial class Guard : CharacterBody3D, IDamageable, DeadRecon.Vehicles.IR
         }
         GD.Print($"[guard] \"{line}\"");
     }
+
+    /// <summary>Who's talking, for the talk log.</summary>
+    private string Speaker => Name.ToString().StartsWith("Colonel") ? "Colonel Vang" : State is Mood.Captive or Mood.Surrendered or Mood.Restrained ? "Prisoner" : Leader ? "Officer" : "Soldier";
 
     /// <summary>A line of a kind, with {0} filled in (names).</summary>
     public void SayLine(string kind, string name = "")

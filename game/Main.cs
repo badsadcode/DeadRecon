@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest"));
 		DeadRecon.People.Support.Persist = !testing;   // tests neither read nor write your saved villages
 		DeadRecon.People.Support.Load(_world.Name);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -431,6 +431,7 @@ public partial class Main : Node3D
 		if (Arg("jeeptest", "") != "") _ = RunJeepTest(Arg("jeeptest", ""));
 		if (Arg("handlingtest", "") != "") _ = RunHandlingTest(Arg("handlingtest", ""));
 		if (Arg("jeep2test", "") != "") _ = RunJeep2Test(Arg("jeep2test", ""));
+		if (Arg("talktest", "") != "") _ = RunTalkTest(Arg("talktest", ""));
 		string sbTest = Arg("squadbasetest", "");
 		if (sbTest != "") _ = RunSquadBaseTest(sbTest);
 		string opTest = Arg("optest", "");
@@ -1676,6 +1677,49 @@ public partial class Main : Node3D
 	/// and a dog walking into it (does it move?), a deliberate rollover and pushing it back.</summary>
 	/// <summary>Vehicles phase 2: shooting a jeep (tyre, engine, fire), your squad riding along, an enemy jeep patrol
 	/// that drives the road and stops and gets out when it hears a shot.</summary>
+	/// <summary>The talk log: lines said nearby land on the HUD and fade; far away ones don't; Y opens the history.</summary>
+	private async Task RunTalkTest(string dir)
+	{
+		Directory.CreateDirectory(dir);
+		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		async Task Seconds(double t) => await ToSignal(GetTree().CreateTimer(t), SceneTreeTimer.SignalName.Timeout);
+		async Task Shot(string name)
+		{
+			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+			GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+		}
+		void Key(Godot.Key k, bool down) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = down });
+		_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+		_time.Frozen = true; _time.Hour = 10;
+		_walker.Invulnerable = true;
+		foreach (var g in _guards) { g.SetPhysicsProcess(false); g.SetProcess(false); }
+		for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+		await Seconds(1);
+		DeadRecon.UI.TalkLog.Clear();
+		var near = _guards.OrderBy(g => g.GlobalPosition.DistanceTo(_walker.GlobalPosition)).First();
+		_walker.GlobalPosition = near.GlobalPosition + new Vector3(12, .5f, 0);
+		await Frames(5);
+		near.Say("Did you hear that? ...No? Must be the rice.");
+		DeadRecon.UI.TalkLog.Heard("Soldier", "This one is too far away to hear.", DeadRecon.UI.TalkLog.Who.Enemy, _walker.GlobalPosition + new Vector3(200, 0, 0));
+		await Seconds(1);
+		DeadRecon.UI.TalkLog.Heard("Sergeant Okafor", "Two of them by the hut. I've got the left one.", DeadRecon.UI.TalkLog.Who.Squad, _walker.GlobalPosition);
+		await Seconds(.6);
+		DeadRecon.UI.TalkLog.Heard("Villager", "Soldiers again. Hide the chickens.", DeadRecon.UI.TalkLog.Who.Villager, _walker.GlobalPosition);
+		DeadRecon.UI.TalkLog.Heard("Villager", "Soldiers again. Hide the chickens.", DeadRecon.UI.TalkLog.Who.Villager, _walker.GlobalPosition);
+		await Seconds(.5);
+		GD.Print($"[talk] logged {DeadRecon.UI.TalkLog.Entries.Count}: {string.Join(" | ", DeadRecon.UI.TalkLog.Entries.Select(e => e.Speaker + ": " + e.Line))}");
+		await Shot("1_recent");
+		await Seconds(8);
+		await Shot("2_faded");
+		near.Say("Long line to check the wrapping in the history panel works properly when somebody rambles on about the weather, the food, and the Colonel's moustache.");
+		Key(Godot.Key.Y, true); await Frames(2); Key(Godot.Key.Y, false); await Frames(3);
+		GD.Print($"[talk] history open {DeadRecon.UI.TalkLog.Open}");
+		await Shot("3_history");
+		Key(Godot.Key.Escape, true); await Frames(2); Key(Godot.Key.Escape, false); await Frames(3);
+		GD.Print($"[talk] after Esc: open {DeadRecon.UI.TalkLog.Open}, paused {GetTree().Paused}");
+		GetTree().Quit();
+	}
+
 	private async Task RunJeep2Test(string dir)
 	{
 		Directory.CreateDirectory(dir);

@@ -407,6 +407,7 @@ public partial class Comrade : CharacterBody3D, IDamageable, DeadRecon.Vehicles.
     {
         _bubble.Text = line;
         _bubbleLeft = 3.5f;
+        DeadRecon.UI.TalkLog.Heard(Person, line, DeadRecon.UI.TalkLog.Who.Squad, GlobalPosition);
         if (Player.GlobalPosition.DistanceTo(GlobalPosition) < 60)
         {
             _voice.Stream = DeadRecon.Audio.Synth.Voice(line, _voicePitch, Person.GetHashCode());
