@@ -25,7 +25,8 @@
       "muzzle_mount": "thread",
       "side_mount": "rail",
       "under_mount": "rail",
-      "stock_optic": "6x field scope"
+      "stock_optic": "6x field scope",
+      "ammo": "rifle"
     },
     {
       "id": "rifle_4121",
@@ -52,7 +53,8 @@
       "muzzle_mount": "thread",
       "side_mount": "rail",
       "under_mount": "rail",
-      "stock_optic": "Iron sights"
+      "stock_optic": "Iron sights",
+      "ammo": "rifle"
     },
     {
       "id": "smg_3310",
@@ -79,7 +81,8 @@
       "muzzle_mount": "thread",
       "side_mount": "rail",
       "under_mount": "none",
-      "stock_optic": "Iron sights"
+      "stock_optic": "Iron sights",
+      "ammo": "smg"
     },
     {
       "id": "shotgun_5507",
@@ -106,7 +109,8 @@
       "muzzle_mount": "none",
       "side_mount": "rail",
       "under_mount": "none",
-      "stock_optic": "Bead sight"
+      "stock_optic": "Bead sight",
+      "ammo": "shells"
     },
     {
       "id": "sniper_6633",
@@ -133,7 +137,8 @@
       "muzzle_mount": "integral",
       "side_mount": "none",
       "under_mount": "none",
-      "stock_optic": "9x scope"
+      "stock_optic": "9x scope",
+      "ammo": "bolt"
     },
     {
       "id": "lmg_7741",
@@ -160,7 +165,8 @@
       "muzzle_mount": "thread",
       "side_mount": "rail",
       "under_mount": "none",
-      "stock_optic": "Iron sights"
+      "stock_optic": "Iron sights",
+      "ammo": "belt"
     },
     {
       "id": "dmr_8812",
@@ -187,7 +193,8 @@
       "muzzle_mount": "thread",
       "side_mount": "none",
       "under_mount": "none",
-      "stock_optic": "4x scope"
+      "stock_optic": "4x scope",
+      "ammo": "dmr"
     }
   ]
 }

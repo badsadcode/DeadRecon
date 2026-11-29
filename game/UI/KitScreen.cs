@@ -496,7 +496,11 @@ public partial class KitScreen : Control
         UiStyle.Text(this, tx + new Vector2(0, 28), $"{kind}   ·   {item.Kg:0.00} kg   ·   {item.Def.W}x{item.Def.H}", 13, UiStyle.Amber);
         DrawMultilineString(UiStyle.Font, tx + new Vector2(0, 66), item.Def.Description, HorizontalAlignment.Left, 410, 16, -1, UiStyle.Ink);
         if (item.Def.Kind == ItemKind.Magazine)
+        {
             UiStyle.Bar(this, tx + new Vector2(0, 170), 410, "ROUNDS", item.Rounds / (float)item.Def.Capacity, $"{item.Rounds} / {item.Def.Capacity}", UiStyle.Ink);
+            bool mine = Kit.Fits(item);
+            UiStyle.Text(this, tx + new Vector2(0, 200), $"For: {string.Join(", ", item.Def.Guns.Select(g => g.Name))}." + (mine ? "" : $"  Not your {Kit.Weapon.LowerName}."), 13, mine ? UiStyle.Good : UiStyle.Danger, HorizontalAlignment.Left, 420);
+        }
         if (item.Count > 1) UiStyle.Text(this, tx + new Vector2(0, 170), $"x{item.Count} in this stack", 15, UiStyle.Dim);
         if (item.Def.Kind == ItemKind.Attachment)
         {
@@ -535,7 +539,7 @@ public partial class KitScreen : Control
             y += 44;
         }
         UiStyle.Text(this, tx + new Vector2(0, y), "LOADED", 12, UiStyle.Dim);
-        UiStyle.Text(this, tx + new Vector2(0, y + 18), $"{Kit.Loaded} / {Kit.LoadedMag.Capacity}   (+{Kit.Magazines} magazines)", 15, UiStyle.Ink);
+        UiStyle.Text(this, tx + new Vector2(0, y + 18), $"{Kit.Loaded} / {Kit.Capacity}   (+{Kit.Magazines} {Kit.Weapon.AmmoItem.Name.ToLower()}{(Kit.Magazines == 1 ? "" : "s")})", 15, UiStyle.Ink);
     }
 
     private static string SlotName(Slot s) => s switch { Slot.Optic => "OPTIC", Slot.Muzzle => "MUZZLE", Slot.Side => "SIDE RAIL", _ => "UNDERBARREL" };
@@ -615,7 +619,7 @@ public partial class KitScreen : Control
         UiStyle.Bar(this, sx + new Vector2(600, 0), 520, "STEADINESS", 1.15f - sway, sway < 1 ? "better" : sway > 1 ? "worse" : "factory", sway < 1 ? UiStyle.Good : UiStyle.Ink);
         string side = Kit.Loadout.Side switch { "side_flashlight" => "Light: L in the field. Guards see it too.", "side_laser" => "Laser: L in the field. Steadier from the hip.", _ => "" };
         UiStyle.Text(this, sx + new Vector2(600, 30), side, 13, UiStyle.Dim);
-        UiStyle.Text(this, sx + new Vector2(600, 60), $"Loaded {Kit.Loaded}/{Kit.LoadedMag.Capacity}  ·  {Kit.Magazines} magazines carried", 13, UiStyle.Dim);
+        UiStyle.Text(this, sx + new Vector2(600, 60), $"Loaded {Kit.Loaded}/{Kit.Capacity}  ·  {Kit.SpareRounds} spare rounds in {Kit.Magazines} for this gun", 13, UiStyle.Dim);
     }
 
     /// <summary>For a slot: the factory part (or nothing), what's fitted, then everything in the bags for that slot:

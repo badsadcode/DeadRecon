@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace DeadRecon.Gear;
 
@@ -15,7 +16,7 @@ public enum Slot { None, Optic, Muzzle, Side, Underbarrel }
 public sealed record ItemDef(
     string Id, string Name, string Description, ItemKind Kind, int W, int H, float Kg, int Stack = 1,
     int Capacity = 0, float Heal = 0, Slot Slot = Slot.None, string Model = "",
-    string Mount = "", string NotOn = "", string NotOnWhy = "")
+    string Mount = "", string NotOn = "", string NotOnWhy = "", string Ammo = "")
 {
     /// <summary>Every item: the built-in ones below, then content/game/items.json and mods ("items" section: by id).</summary>
     public static Dictionary<string, ItemDef> All => _all ??= Load();
@@ -31,8 +32,13 @@ public sealed record ItemDef(
 
     private static readonly ItemDef[] Builtin =
     {
-        new("mag20", "20-round magazine", "Steel box, twenty rounds, one bad day.", ItemKind.Magazine, 1, 2, .45f, Capacity: 20),
-        new("mag30", "30-round magazine", "Longer and heavier. Fewer reloads, more swearing when it snags on a vine.", ItemKind.Magazine, 1, 2, .6f, Capacity: 30),
+        new("mag20", "20-round rifle magazine", "Steel box, twenty rounds, one bad day.", ItemKind.Magazine, 1, 2, .45f, Capacity: 20, Ammo: "rifle"),
+        new("mag30", "30-round rifle magazine", "Longer and heavier. Fewer reloads, more swearing when it snags on a vine.", ItemKind.Magazine, 1, 2, .6f, Capacity: 30, Ammo: "rifle"),
+        new("mag_smg32", "32-round SMG magazine", "A long, thin stick of pistol rounds. Empties itself in about two seconds.", ItemKind.Magazine, 1, 2, 0.4f, Capacity: 32, Ammo: "smg"),
+        new("shells12", "Box of shells", "Twelve buckshot shells in a cardboard box that won't survive the rain. They go in one at a time.", ItemKind.Magazine, 1, 1, 0.5f, Capacity: 12, Ammo: "shells"),
+        new("clip_bolt5", "5-round clip", "Five long rounds on a strip of steel. Push them in with your thumb, mind the thumb.", ItemKind.Magazine, 1, 1, 0.15f, Capacity: 5, Ammo: "bolt"),
+        new("box_belt100", "100-round belt box", "A hundred linked rounds in a steel can. Heavy. Worth it, about four seconds at a time.", ItemKind.Magazine, 2, 2, 3.2f, Capacity: 100, Ammo: "belt"),
+        new("mag_dmr20", "20-round marksman magazine", "Heavier rounds for the wooden rifle. Twenty of them, each one meant.", ItemKind.Magazine, 1, 2, 0.55f, Capacity: 20, Ammo: "dmr"),
         new("bandage", "Field dressing", "Press firmly. Think of something nice. Heals 35 over a few seconds (H).", ItemKind.Medical, 1, 1, .1f, Stack: 5, Heal: 35),
         new("rice", "Sticky rice parcel", "Wrapped in a banana leaf by somebody's grandmother. Heals 15, and morale.", ItemKind.Medical, 1, 1, .2f, Stack: 4, Heal: 15),
         new("optic_stock", "6x field scope", "The rifle's own scope. Long, heavy, honest. Six times closer.", ItemKind.Attachment, 3, 1, .6f, Slot: Slot.Optic, Model: "rifle:Optic"),
@@ -53,6 +59,18 @@ public sealed record ItemDef(
 
     public static ItemDef Mag20 => All["mag20"];
     public static ItemDef Mag30 => All["mag30"];
+
+    /// <summary>The usual magazine for an ammunition type ("rifle", "smg", "shells", "bolt", "belt", "dmr").</summary>
+    public static ItemDef AmmoFor(string ammo) => ammo switch
+    {
+        "smg" => All.GetValueOrDefault("mag_smg32") ?? Mag20, "shells" => All.GetValueOrDefault("shells12") ?? Mag20,
+        "bolt" => All.GetValueOrDefault("clip_bolt5") ?? Mag20, "belt" => All.GetValueOrDefault("box_belt100") ?? Mag20,
+        "dmr" => All.GetValueOrDefault("mag_dmr20") ?? Mag20,
+        _ => All.Values.FirstOrDefault(d => d.Kind == ItemKind.Magazine && d.Ammo == ammo) ?? Mag20,
+    };
+
+    /// <summary>The guns that take this magazine (for the backpack's details).</summary>
+    public IEnumerable<WeaponDef> Guns => WeaponDef.All.Values.Where(w => w.Ammo == (Ammo == "" ? "rifle" : Ammo));
     public static ItemDef Bandage => All["bandage"];
     public static ItemDef RiceParcel => All["rice"];
     public static ItemDef OpticStock => All["optic_stock"];

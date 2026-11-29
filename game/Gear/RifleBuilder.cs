@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace DeadRecon.Gear;
@@ -166,10 +167,11 @@ public static class RifleBuilder
     }
 
     /// <summary>A single part as its own model (icons for the factory scope, flash hider and magazine).</summary>
-    public static Node3D? Part(string name)
+    public static Node3D? Part(string name, string? scene = null)
     {
-        if (!ResourceLoader.Exists(RifleScene)) return null;
-        var m = ResourceLoader.Load<PackedScene>(RifleScene).Instantiate<Node3D>();
+        scene = scene != null && ResourceLoader.Exists(scene) ? scene : RifleScene;
+        if (!ResourceLoader.Exists(scene)) return null;
+        var m = ResourceLoader.Load<PackedScene>(scene).Instantiate<Node3D>();
         if (m.FindChild(name, true, false) is not Node3D part) { m.Free(); return null; }
         // Lift the part out of the rifle (its parent part would come along otherwise), keep where it sat.
         var xf = InModel(m, part);
@@ -184,7 +186,12 @@ public static class RifleBuilder
     /// <summary>The model for an item (null for items drawn as flat icons).</summary>
     public static Node3D? ModelFor(ItemDef def)
     {
-        if (def.Kind == ItemKind.Magazine) return Part("Magazine");
+        if (def.Kind == ItemKind.Magazine)
+        {
+            // The magazine part of a gun that takes it (the SMG's stick, the LMG's box).
+            var gun = WeaponDef.All.Values.FirstOrDefault(w => w.Ammo == (def.Ammo == "" ? "rifle" : def.Ammo) && ResourceLoader.Exists(w.Model));
+            return Part("Magazine", gun?.Model);
+        }
         if (def.Model.StartsWith("rifle:")) return Part(def.Model[6..]);
         if (def.Model == "") return null;
         if (def.Model.StartsWith("res://")) return ResourceLoader.Exists(def.Model) ? ResourceLoader.Load<PackedScene>(def.Model).Instantiate<Node3D>() : null;

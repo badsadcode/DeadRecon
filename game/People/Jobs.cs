@@ -279,7 +279,7 @@ public partial class JobBoard : Node
         bool laser = !kit.AllItems.Any(i => i.Def == ItemDef.Laser) && kit.Loadout.Side != "side_laser";
         var gift = laser ? ItemDef.Laser : ItemDef.Compensator;
         kit.Add(gift, 1, quiet: true);
-        kit.Add(ItemDef.Mag30, 2, quiet: true);
+        kit.Add(kit.Weapon.AmmoItem, 2, quiet: true);
         Hud.Toast($"Gift: {gift.Name.ToLower()}, two long magazines");
     }
 

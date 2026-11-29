@@ -9,8 +9,14 @@ the weapon", and the SMG's front sight post sitting in the middle of the holo wi
 > gives the reason; `Kit.Fit` enforces it; factory parts (irons, own scope, flash hider) stay on the gun and are
 > named per gun; changing guns takes off what doesn't fit into the bag (`Kit.Conform`, also on load). The gunsmith
 > shows each slot's mount, crosses out what won't fit and says why on hover/click; item details say whether a part
-> fits your gun. Test: `--fittest=<dir>`. Next: step 2, magazines per gun (the 20-round mag on a 32-round SMG is
-> still there).
+> fits your gun. Test: `--fittest=<dir>`.
+>
+> **Step 2 (magazines per gun) is in.** Guns name their `ammo` (rifle, smg, shells, bolt, belt, dmr); magazines
+> too (new: 32-round SMG magazine, box of 12 shells, 5-round clip, 100-round belt box, 20-round marksman magazine).
+> A gun loads only its own; the HUD counts mags / boxes / clips / shells; the shotgun loads shell by shell (about
+> half a second each); guards carry spares for *their* gun (so taking it is a choice); restocks and rewards give
+> your gun's ammo; the backpack says what each magazine is for. Old saves holding a non-rifle gun with only rifle
+> magazines get them converted once. Test: `--magtest=<dir>`. Next: step 3, sizing attachments to each gun.
 
 ## Where it stands (before step 1)
 

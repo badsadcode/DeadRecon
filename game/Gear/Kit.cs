@@ -82,7 +82,12 @@ public partial class Kit : Node
     private bool _fWas, _hWas, _lWas;
 
     public IEnumerable<Item> AllItems => Vest.Items.Concat(Pack.Items);
-    public int Magazines => AllItems.Count(i => i.Def.Kind == ItemKind.Magazine && i.Rounds > 0);
+    /// <summary>Magazines (boxes, clips, belts) for the gun in your hands, with rounds in them.</summary>
+    public int Magazines => AllItems.Count(i => Fits(i) && i.Rounds > 0);
+    /// <summary>Spare rounds for the gun in your hands (the shotgun counts shells, not boxes).</summary>
+    public int SpareRounds => AllItems.Where(i => Fits(i)).Sum(i => i.Rounds);
+    /// <summary>This magazine goes in the gun you're holding.</summary>
+    public bool Fits(Item i) => i.Def.Kind == ItemKind.Magazine && (i.Def.Ammo == "" ? "rifle" : i.Def.Ammo) == Weapon.Ammo;
     public int Medical => AllItems.Where(i => i.Def.Kind == ItemKind.Medical).Sum(i => i.Count);
     public int Bandages => AllItems.Where(i => i.Def == ItemDef.Bandage).Sum(i => i.Count);
     public float Kg => AllItems.Sum(i => i.Kg) + Weapon.Kg;
@@ -205,9 +210,9 @@ public partial class Kit : Node
     /// <summary>The fullest magazine you carry (vest first: from the backpack, reloading takes longer).</summary>
     public (Item Mag, bool FromPack)? NextMagazine()
     {
-        var v = Vest.Items.Where(i => i.Def.Kind == ItemKind.Magazine && i.Rounds > 0).OrderByDescending(i => i.Rounds).FirstOrDefault();
+        var v = Vest.Items.Where(i => Fits(i) && i.Rounds > 0).OrderByDescending(i => i.Rounds).FirstOrDefault();
         if (v != null) return (v, false);
-        var p = Pack.Items.Where(i => i.Def.Kind == ItemKind.Magazine && i.Rounds > 0).OrderByDescending(i => i.Rounds).FirstOrDefault();
+        var p = Pack.Items.Where(i => Fits(i) && i.Rounds > 0).OrderByDescending(i => i.Rounds).FirstOrDefault();
         return p != null ? (p, true) : null;
     }
 
@@ -219,9 +224,9 @@ public partial class Kit : Node
 
     /// <summary>Top the gun up from the magazines you carry (fullest first; several if it's a big box). Empty ones
     /// are thrown away, part-used ones stay in the bag. Returns false if there was nothing to load.</summary>
-    public bool Reload()
+    public bool Reload(int upTo = int.MaxValue)
     {
-        int need = Capacity - Loaded, got = 0;
+        int need = Math.Min(Capacity - Loaded, upTo), got = 0;
         while (need > 0 && NextMagazine() is { } next)
         {
             var mag = next.Mag;
@@ -241,6 +246,7 @@ public partial class Kit : Node
         Loadout = Loadout with { Weapon = id };
         DeadRecon.Base.HomeBase.AddToArmory(id);
         Loaded = Math.Min(rounds, Capacity);
+        LoadedMag = Weapon.AmmoItem;
         Conform(loud: true);
         Changed?.Invoke(); LoadoutChanged?.Invoke(); Save();
         return old;
@@ -442,13 +448,17 @@ public partial class Kit : Node
     {
         _searched.Add(g);
         var rng = new RandomNumberGenerator();
-        int mags = rng.RandiRange(1, 2);
+        // He carries spares for his own gun (so taking his gun, or not, is a real choice).
+        var his = WeaponDef.Get(g.WeaponId);
+        var ammo = his.AmmoItem;
+        int mags = ammo.Capacity >= 60 ? 1 : rng.RandiRange(1, 2);
         var found = new List<string>();
         int got = 0;
-        for (int k = 0; k < mags; k++) if (Add(ItemDef.Mag20, 1, rng.RandiRange(5, 20), quiet: true)) got++;
-        if (got > 0) found.Add(got == 1 ? "a magazine" : $"{got} magazines");
+        for (int k = 0; k < mags; k++) if (Add(ammo, 1, rng.RandiRange(Math.Max(1, ammo.Capacity / 4), ammo.Capacity), quiet: true)) got++;
+        string what = got == 1 ? ammo.Name.ToLower() : $"{got} x {ammo.Name.ToLower()}";
+        if (got > 0) found.Add(his.Ammo == Weapon.Ammo ? what : $"{what} (for his {his.LowerName})");
         if (rng.Randf() < .35f && Add(ItemDef.Bandage, 1, quiet: true)) found.Add("a dressing");
-        if (rng.Randf() < .08f && Add(ItemDef.Mag30, 1, quiet: true)) found.Add("a long magazine");
+        if (his.Ammo == "rifle" && rng.Randf() < .08f && Add(ItemDef.Mag30, 1, quiet: true)) found.Add("a long rifle magazine");
         Hud.Toast(found.Count > 0 ? $"Found {string.Join(", ", found)}" : "Nothing useful. Or no room for it.");
     }
 
@@ -512,7 +522,7 @@ public partial class Kit : Node
             if (s == null) return false;
             Loadout = s.Loadout;
             Loaded = s.Loaded;
-            LoadedMag = ItemDef.All.GetValueOrDefault(s.LoadedMag, ItemDef.Mag20);
+            LoadedMag = Weapon.AmmoItem;
             void Fill(Grid g, List<SavedItem> items)
             {
                 foreach (var i in items)
@@ -526,6 +536,16 @@ public partial class Kit : Node
             // Factory parts used to come off into the bag; they live on the gun now.
             foreach (var g in new[] { Vest, Pack }) g.Items.RemoveAll(i => Factory(i.Def.Id));
             Conform();
+            // Before magazines were per gun everything took rifle magazines: if you're holding something else and
+            // carry nothing for it, your rifle magazines become its kind (rounds and all, as near as they go).
+            if (Weapon.Ammo != "rifle" && !AllItems.Any(Fits))
+                foreach (var g in new[] { Vest, Pack })
+                    foreach (var old in g.Items.Where(i => i.Def.Kind == ItemKind.Magazine && (i.Def.Ammo is "" or "rifle")).ToList())
+                    {
+                        g.Items.Remove(old);
+                        var mag = new Item(Weapon.AmmoItem) { Rounds = Math.Min(Weapon.AmmoItem.Capacity, (int)MathF.Ceiling(old.Rounds / (float)old.Def.Capacity * Weapon.AmmoItem.Capacity)) };
+                        if (!g.Place(mag) && !Pack.Place(mag)) Vest.Place(mag);
+                    }
             return true;
         }
         catch (Exception e) { GD.PushWarning($"Couldn't read the kit ({e.Message}); starting fresh."); return false; }

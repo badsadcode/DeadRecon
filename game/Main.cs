@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -441,6 +441,7 @@ public partial class Main : Node3D
 		if (Arg("eventtest", "") != "") _ = RunEventTest(Arg("eventtest", ""));
 		if (Arg("handstest", "") != "") _ = RunHandsTest(Arg("handstest", ""));
 		if (Arg("fittest", "") != "") _ = RunFitTest(Arg("fittest", ""));
+		if (Arg("magtest", "") != "") _ = RunMagTest(Arg("magtest", ""));
 		if (Arg("uitest", "") != "") _ = RunUiTest(Arg("uitest", ""));
 		if (Arg("convoytest", "") != "") _ = RunConvoyTest(Arg("convoytest", ""), Arg("spotted", "") != "");
 		string sbTest = Arg("squadbasetest", "");
@@ -1702,6 +1703,56 @@ public partial class Main : Node3D
 	/// Run with --op=Recon.</summary>
 	/// <summary>Attachments that make sense (docs/ATTACHMENTS_PLAN.md, step 1): each gun's mounts decide what fits;
 	/// changing guns takes off what the new one can't carry; the gunsmith greys out the rest.</summary>
+	/// <summary>Magazines per gun (docs/ATTACHMENTS_PLAN.md, step 2): a gun only loads its own kind; shells go in one
+	/// at a time; the HUD counts the right thing; the backpack says what each magazine is for.</summary>
+	private async Task RunMagTest(string dir)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			async Task Seconds(double t) => await ToSignal(GetTree().CreateTimer(t), SceneTreeTimer.SignalName.Timeout);
+			async Task Shot(string name) { await Frames(3); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+			void Key(Godot.Key key, bool down) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down });
+			for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+			Input.MouseMode = Input.MouseModeEnum.Captured;
+			_walker.Invulnerable = true;
+			var k = _kit;
+			string State() => $"{k.Weapon.Id}: loaded {k.Loaded}/{k.Capacity}, its magazines {k.Magazines}, spare rounds {k.SpareRounds}";
+			GD.Print($"[magtest] start {State()}");
+			k.SwapWeapon("smg_3310", 6);
+			GD.Print($"[magtest] picked up the SMG: {State()}; reload works: {k.Reload()}");
+			k.Add(DeadRecon.Gear.ItemDef.All["mag_smg32"], 2, quiet: true);
+			GD.Print($"[magtest] +2 SMG magazines: {State()}; reload works: {k.Reload()} -> {State()}");
+			k.SwapWeapon("shotgun_5507", 1);
+			k.Add(DeadRecon.Gear.ItemDef.All["shells12"], 1, quiet: true);
+			await Frames(10);
+			GD.Print($"[magtest] shotgun: {State()}");
+			// Time a reload: five shells.
+			double t0 = Time.GetTicksMsec() / 1000.0;
+			Key(Godot.Key.R, true); await Frames(3); Key(Godot.Key.R, false);
+			for (int f = 0; f < 900 && (_weapon.Reloading || k.Loaded == 1); f++) await Frames(1);
+			GD.Print($"[magtest] shotgun reload of {k.Capacity - 1} shells took {Time.GetTicksMsec() / 1000.0 - t0:0.0} s: {State()}");
+			k.SwapWeapon("lmg_7741", 0);
+			k.Add(DeadRecon.Gear.ItemDef.All["box_belt100"], 1, quiet: true);
+			k.Add(DeadRecon.Gear.ItemDef.All["clip_bolt5"], 3, quiet: true);
+			k.Add(DeadRecon.Gear.ItemDef.All["mag_dmr20"], 1, quiet: true);
+			await Frames(30);
+			GD.Print($"[magtest] LMG: {State()}");
+			await Shot("1_hud_lmg");
+			k.SwapWeapon("sniper_6633", 0);
+			await Frames(30);
+			GD.Print($"[magtest] sniper: {State()}; reload works: {k.Reload()} -> {State()}");
+			_kitScreen.Open(0);
+			_kitScreen.TestShow(k.AllItems.FirstOrDefault(i => i.Def.Id == "box_belt100"), 0);
+			await Frames(60);
+			await Shot("2_backpack_ammo");
+			_kitScreen.Close();
+		}
+		catch (Exception e) { GD.PrintErr($"[magtest] FAILED: {e}"); }
+		GetTree().Quit();
+	}
+
 	private async Task RunFitTest(string dir)
 	{
 		try

@@ -2,7 +2,7 @@
   "items": [
     {
       "id": "mag20",
-      "name": "20-round magazine",
+      "name": "20-round rifle magazine",
       "description": "Steel box, twenty rounds, one bad day.",
       "kind": "Magazine",
       "w": 1,
@@ -12,11 +12,12 @@
       "capacity": 20,
       "heal": 0,
       "slot": "None",
-      "model": ""
+      "model": "",
+      "ammo": "rifle"
     },
     {
       "id": "mag30",
-      "name": "30-round magazine",
+      "name": "30-round rifle magazine",
       "description": "Longer and heavier. Fewer reloads, more swearing when it snags on a vine.",
       "kind": "Magazine",
       "w": 1,
@@ -26,7 +27,83 @@
       "capacity": 30,
       "heal": 0,
       "slot": "None",
-      "model": ""
+      "model": "",
+      "ammo": "rifle"
+    },
+    {
+      "id": "mag_smg32",
+      "name": "32-round SMG magazine",
+      "description": "A long, thin stick of pistol rounds. Empties itself in about two seconds.",
+      "kind": "Magazine",
+      "w": 1,
+      "h": 2,
+      "kg": 0.4,
+      "stack": 1,
+      "capacity": 32,
+      "heal": 0,
+      "slot": "None",
+      "model": "",
+      "ammo": "smg"
+    },
+    {
+      "id": "shells12",
+      "name": "Box of shells",
+      "description": "Twelve buckshot shells in a cardboard box that won't survive the rain. They go in one at a time.",
+      "kind": "Magazine",
+      "w": 1,
+      "h": 1,
+      "kg": 0.5,
+      "stack": 1,
+      "capacity": 12,
+      "heal": 0,
+      "slot": "None",
+      "model": "",
+      "ammo": "shells"
+    },
+    {
+      "id": "clip_bolt5",
+      "name": "5-round clip",
+      "description": "Five long rounds on a strip of steel. Push them in with your thumb, mind the thumb.",
+      "kind": "Magazine",
+      "w": 1,
+      "h": 1,
+      "kg": 0.15,
+      "stack": 1,
+      "capacity": 5,
+      "heal": 0,
+      "slot": "None",
+      "model": "",
+      "ammo": "bolt"
+    },
+    {
+      "id": "box_belt100",
+      "name": "100-round belt box",
+      "description": "A hundred linked rounds in a steel can. Heavy. Worth it, about four seconds at a time.",
+      "kind": "Magazine",
+      "w": 2,
+      "h": 2,
+      "kg": 3.2,
+      "stack": 1,
+      "capacity": 100,
+      "heal": 0,
+      "slot": "None",
+      "model": "",
+      "ammo": "belt"
+    },
+    {
+      "id": "mag_dmr20",
+      "name": "20-round marksman magazine",
+      "description": "Heavier rounds for the wooden rifle. Twenty of them, each one meant.",
+      "kind": "Magazine",
+      "w": 1,
+      "h": 2,
+      "kg": 0.55,
+      "stack": 1,
+      "capacity": 20,
+      "heal": 0,
+      "slot": "None",
+      "model": "",
+      "ammo": "dmr"
     },
     {
       "id": "bandage",

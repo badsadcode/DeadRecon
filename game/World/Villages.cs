@@ -795,7 +795,7 @@ public partial class Villages : Node3D
         {
             int got = 0;
             for (int i = 0; i < 4; i++) if (kit.Add(DeadRecon.Gear.ItemDef.Supplies, 1, quiet: true)) got++;
-            kit.Add(DeadRecon.Gear.ItemDef.Mag20, 1, quiet: true);
+            kit.Add(kit.Weapon.AmmoItem, 1, quiet: true);
             return got > 0 ? $"Found {got} building supplies and a magazine" : "No room in your backpack";
         }, key: $"checkpoint:{site.Index}");
         GroundHut(k, hutAt, yaw - MathF.PI / 2, 3.4f, 3, rng, _tin, _wood);

@@ -362,7 +362,7 @@ public partial class HomeBase : Node3D
                 int mags = 0;
                 foreach (var m in kit.AllItems.Where(i => i.Def.Kind == ItemKind.Magazine)) { if (m.Rounds < m.Def.Capacity) mags++; m.Rounds = m.Def.Capacity; }
                 kit.TestTopUp();
-                while (kit.Magazines < 6 && kit.Add(ItemDef.Mag20, 1, quiet: true)) mags++;
+                while (kit.Magazines < (kit.Weapon.AmmoItem.Capacity >= 60 ? 3 : 6) && kit.Add(kit.Weapon.AmmoItem, 1, quiet: true)) mags++;
                 int dressings = 0;
                 while (kit.Bandages < 4 && kit.Add(ItemDef.Bandage, 1, quiet: true)) dressings++;
                 Saved.CrateUsed = true;

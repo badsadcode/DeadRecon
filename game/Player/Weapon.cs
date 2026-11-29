@@ -227,6 +227,12 @@ public partial class Weapon : Node3D
             {
                 _reload = 0; _clack.Play();
                 _reloadSpeed = next.FromPack ? .62f : 1;   // digging in the backpack takes longer than a vest pouch
+                // Shells: one at a time, so the reload's length is the shells you push in (about half a second each).
+                if (Kit.Current is { Weapon.SingleLoad: true } k0)
+                {
+                    int shells = Math.Max(1, Math.Min(k0.Capacity - Ammo, k0.SpareRounds));
+                    _reloadSpeed *= 1.75f / (.35f + shells * .5f);
+                }
             }
             else if (_noMagsToast <= 0) { DeadRecon.UI.Hud.Toast("No magazines left. Search the bodies."); _noMagsToast = 3; }
         }

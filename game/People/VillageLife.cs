@@ -419,7 +419,7 @@ public partial class VillageLife : Node
                 bool laser = !kit.AllItems.Any(i => i.Def == DeadRecon.Gear.ItemDef.Laser) && kit.Loadout.Side != "side_laser";
                 var gift = laser ? DeadRecon.Gear.ItemDef.Laser : DeadRecon.Gear.ItemDef.Compensator;
                 kit.Add(gift, 1, quiet: true);
-                kit.Add(DeadRecon.Gear.ItemDef.Mag30, 2, quiet: true);
+                kit.Add(kit.Weapon.AmmoItem, 2, quiet: true);
                 Hud.Toast($"{Towns.Sites[site].Name} gave you: {gift.Name.ToLower()}, two long magazines");
             }
             Support.Spread(site, 5);

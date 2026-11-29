@@ -535,7 +535,7 @@ public partial class Mission
                         if (Kit.Current is not { } kit) return;
                         int got = 0;
                         for (int k = 0; k < 6; k++) if (kit.Add(ItemDef.Supplies, 1, quiet: true)) got++;
-                        bool mags = kit.Add(ItemDef.Mag30, 2, quiet: true), med = kit.Add(ItemDef.Bandage, 2, quiet: true);
+                        bool mags = kit.Add(kit.Weapon.AmmoItem, 2, quiet: true), med = kit.Add(ItemDef.Bandage, 2, quiet: true);
                         Hud($"Inside: {got} building supplies{(mags ? ", two long magazines" : "")}{(med ? ", dressings" : "")}. And a note: \"Don't eat the peaches.\"");
                     },
                 };

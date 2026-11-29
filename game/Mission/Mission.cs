@@ -456,7 +456,7 @@ public partial class Mission : Node3D
             {
                 int got = 0;
                 for (int k = 0; k < supplies; k++) if (kit.Add(ItemDef.Supplies, 1, quiet: true)) got++;
-                bool mag = GD.Randf() < .5f && kit.Add(ItemDef.Mag20, 1, quiet: true);
+                bool mag = GD.Randf() < .5f && kit.Add(kit.Weapon.AmmoItem, 1, quiet: true);
                 return got > 0 ? $"Found {got} building supplies{(mag ? " and a magazine" : "")}" : "No room in your backpack";
             });
         }
@@ -605,7 +605,7 @@ public partial class Mission : Node3D
             AddChild(stone);
             stone.GlobalPosition = Ground(Extraction + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * 5, .05f);
         }
-        AddChild(Smoke(at, new Color(.5f, .78f, .48f, .5f), 2.2f));
+        AddChild(Smoke(at, new Color(.5f, .78f, .48f, .32f), 2.2f));   // (thin: you stand in it waiting for the helicopter)
     }
 
     private static CpuParticles3D Smoke(Vector3 at, Color colour, float size)
