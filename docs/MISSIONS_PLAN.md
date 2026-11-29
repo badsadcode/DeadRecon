@@ -310,7 +310,12 @@ Each step is playable on its own.
    until it smells you again, or the trail runs into water or fades. Village dogs already bark at strangers.
    Private Sausage (beagle): with you once you have a home; quiet; growls and points at armed men within 35 m;
    can't die (yelps, bolts, sulks, comes back).
-7. **Modifiers and bonus objectives** in the briefing.
+7. **Modifiers and bonus objectives** in the briefing. **Done (2026-11-29):** `game/Mission/Mission.Mods.cs`. Rolled from the seed (radio
+   card, briefing and saves agree): time (dawn mist / day / dusk / night), weather, garrison (light, normal, heavy;
+   difficulty shifts it), a camp dog, "on edge" (guards notice you 1.5x faster), sometimes a deadline (9 game hours =
+   18 real minutes). One or two bonus objectives that fit the job: no alarm (not on loud jobs), nobody dies, the
+   hidden stash, an officer's briefcase on one of the guards, home before dark. Paid as extra supplies; the debrief
+   ticks them off. Not yet: a sniper tower, a machine-gun nest, "go light".
 8. **Enemy upgrade 2:** pairs that cover and move, suppression, torches and flares at night.
 9. **Chains:** The Colonel, The Rice Tax, The Pilot.
 10. Later: vehicles, bridges, grenades, the market town, co-op.

@@ -167,10 +167,14 @@ public partial class RadioScreen : Control
             UiStyle.Text(this, r.Position + new Vector2(24, 78), Mission.Describe(kind).ToUpper(), 14, UiStyle.Amber, bold: true);
             string blurb = Mission.Info[kind].Blurb;
             DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 120), blurb, HorizontalAlignment.Left, r.Size.X - 48, 16, -1, UiStyle.Ink);
-            float hour = TimeOfDay.StartHourFor(seed);
+            float hour = Mission.TwistsFor(kind, seed).Hour;
             UiStyle.Text(this, r.Position + new Vector2(24, 300), $"SETS OFF   {(int)hour:00}:{(int)(hour % 1 * 60):00}  ({TimeOfDay.Describe(hour)})", 14, UiStyle.Dim);
             UiStyle.Text(this, r.Position + new Vector2(24, 326), $"WHERE      {Mission.Info[kind].Where}", 14, UiStyle.Dim);
             UiStyle.Text(this, r.Position + new Vector2(24, 352), $"PAY        {Mission.Reward(kind)} building supplies", 14, UiStyle.Dim);
+            var tw = Mission.TwistsFor(kind, seed);
+            DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 384), "EXPECT     " + string.Join(", ", tw.Lines()), HorizontalAlignment.Left, r.Size.X - 48, 14, -1, UiStyle.Dim);
+            if (tw.Bonuses.Count > 0)
+                DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 430), "BONUS      " + string.Join("; ", tw.Bonuses.Select(b => $"{Mission.Describe(b)} (+{Mission.BonusPay(b)})")), HorizontalAlignment.Left, r.Size.X - 48, 14, -1, UiStyle.Amber);
             var (k2, s2) = (kind, seed);
             Button(new Rect2(r.Position + new Vector2(24, r.Size.Y - 70), new Vector2(r.Size.X - 48, 46)), "TAKE THIS ONE", () => { Close(); StartOperation(k2, s2); }, primary: true);
             i++;

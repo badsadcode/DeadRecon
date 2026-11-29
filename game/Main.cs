@@ -170,7 +170,7 @@ public partial class Main : Node3D
 		if (Arg("op", "") is { Length: > 0 } opArg && Enum.TryParse<Mission.Op>(opArg, true, out var forced)) op = forced;
 		_mission.Plan(seed, planFrom, op);
 		_mission.StartHour = resume != null ? resume.Hour
-			: op == Mission.Op.None ? (TimeOfDay.Current?.Hour ?? _lastHour ?? TimeOfDay.StartHourFor(seed)) : TimeOfDay.StartHourFor(seed);
+			: op == Mission.Op.None ? (TimeOfDay.Current?.Hour ?? _lastHour ?? TimeOfDay.StartHourFor(seed)) : _mission.Mods.Hour;
 		if (DeadRecon.Base.HomeBase.Position is { } homePos) TreeScatter.Clearings.Add((new Vector2(homePos.X, homePos.Z), DeadRecon.Base.HomeBase.Radius + 4));
 
 		_terrain = new TerrainStreamer { World = _world, Viewer = _walker };
@@ -200,6 +200,7 @@ public partial class Main : Node3D
 			g.GlobalPosition = home;
 			_guards.Add(g);
 			_mission.Guards.Add(g);
+			g.Edgy = _mission.Mods.Jumpy;
 			return g;
 		}
 		if (Mission.HasCamp(op))
@@ -209,9 +210,7 @@ public partial class Main : Node3D
 		if (op is Mission.Op.Officer or Mission.Op.Capture) _mission.Officer = sentryGuard;
 		sentryGuard.Leader = true;
 		// Most camps keep a dog (Recruit: some; Veteran: all).
-		float dogChance = DeadRecon.UI.Settings.Difficulty switch { DeadRecon.UI.Settings.Level.Recruit => .3f, DeadRecon.UI.Settings.Level.Veteran => 1f, _ => .6f };
-		var dogRng = new RandomNumberGenerator { Seed = (ulong)seed * 13 + 5 };
-		if ((dogRng.Randf() < dogChance && !testing) || Arg("dogtest", "") != "") _wildlife!.CampDog(_mission.Camp + new Vector3(-3, 0, 4), seed);
+		if ((_mission.Mods.Dog && !testing) || Arg("dogtest", "") != "") _wildlife!.CampDog(_mission.Camp + new Vector3(-3, 0, 4), seed);
 		_mission.RadioOperator = sentryGuard;
 		if (op == Mission.Op.Prisoner) _mission.KeyHolder = sentryGuard;
 		// Bigger camps than before: a second patroller always, and a pair roving round the edge.
@@ -221,14 +220,9 @@ public partial class Main : Node3D
 			var r1 = AddGuard(_mission.Camp + new Vector3(-20, 0, 0), sentry: false); r1.PatrolMin = 32; r1.PatrolMax = 45;
 			var r2 = AddGuard(_mission.Camp + new Vector3(-22, 0, 3), sentry: false); r2.PatrolMin = 32; r2.PatrolMax = 45;
 		}
-		// Bigger camps on higher difficulty and some operations: extra patrollers walking wider loops.
+		// The garrison (the operation's twists: light, normal, heavy; difficulty's in there): extra patrollers.
 		var extra = new RandomNumberGenerator { Seed = (ulong)seed * 31 + 7 };
-		int extras = DeadRecon.UI.Settings.Difficulty switch
-		{
-			DeadRecon.UI.Settings.Level.Recruit => 0,
-			DeadRecon.UI.Settings.Level.Veteran => extra.RandiRange(1, 2),
-			_ => extra.RandiRange(0, 1),
-		};
+		int extras = testing ? 0 : _mission.Mods.ExtraGuards;
 		for (int k = 0; k < extras; k++)
 		{
 			float a = extra.Randf() * MathF.Tau;
@@ -288,6 +282,8 @@ public partial class Main : Node3D
 
 		_weather = new Weather { Camera = _walker.Camera, Environment = worldEnv.Environment, Sun = sun, Terrain = _terrain, Trees = _trees, Cover = _cover };
 		AddChild(_weather);
+		// The operation's weather (it still changes as the evening goes on).
+		if (op != Mission.Op.None && !testing) _weather.SetNow(_mission.Mods.Weather);
 		_time = new TimeOfDay
 		{
 			Environment = worldEnv.Environment, Sun = sun, Moon = moon, Sky = (ShaderMaterial)worldEnv.Environment.Sky.SkyMaterial,
@@ -346,6 +342,17 @@ public partial class Main : Node3D
 		if (missionTest != "") _ = RunMissionTest(missionTest);
 		string viewModel = Arg("viewmodel", "");
 		if (viewModel != "") { _viewOnly = true; _ = ViewModel(viewModel, Arg("out", "user://view")); return; }
+		if (Arg("twists", "") != "")
+		{
+			foreach (var kind in Mission.Info.Keys.Where(k => k is not (Mission.Op.None or Mission.Op.Radio)))
+				for (int sd = 1; sd <= 2; sd++)
+				{
+					var tw = Mission.TwistsFor(kind, sd * 7919 + (int)kind);
+					GD.Print($"[twists] {Mission.Describe(kind),-24} {string.Join(", ", tw.Lines()),-70} bonus: {string.Join("; ", tw.Bonuses.Select(Mission.Describe))}");
+				}
+			GetTree().Quit();
+			return;
+		}
 		string dumpContent = Arg("dumpcontent", "");
 		if (dumpContent != "")
 		{

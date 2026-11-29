@@ -524,7 +524,9 @@ public partial class Guard : CharacterBody3D, IDamageable
     }
 
     /// <summary>A hidden or seated guard has a narrower world: used by perception.</summary>
-    private float AlertnessFactor => _sitting > 0 ? .6f : 1;
+    private float AlertnessFactor => (_sitting > 0 ? .6f : 1) * (Edgy ? 1.5f : 1);
+    /// <summary>On edge (the area was hit recently): notices you half again as fast.</summary>
+    public bool Edgy;
 
     /// <summary>Chat with a nearby calm colleague: one line each, a few seconds apart.</summary>
     private void TryChat(float dt)

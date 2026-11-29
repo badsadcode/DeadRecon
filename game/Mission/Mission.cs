@@ -52,6 +52,7 @@ public partial class Mission : Node3D
     /// <summary>Intel ops: the intel has been sent from their radio (then come home).</summary>
     public bool Transmitted { get; private set; }
     private bool _reinforced;
+    private List<Bonus> _bonusMade = new();
     /// <summary>Something loud happened that their radio will report (a transmission, an explosion): reinforcements.</summary>
     public bool Loud { get; private set; }
     /// <summary>The operation, step by step (see Steps.cs). Built from <see cref="Recipe"/> when the camp is built.</summary>
@@ -155,7 +156,8 @@ public partial class Mission : Node3D
         _prisonerName = prisoners[_rng.RandiRange(0, prisoners.Length - 1)];
         TreeScatter.Clearings.Clear();
         if (kind == Op.None) { State = Phase.Complete; GD.Print("[mission] at home: no operation"); return; }
-        if (!HasCamp(kind)) { PlanAway(spawn); return; }
+        Mods = TwistsFor(kind, seed);
+        if (!HasCamp(kind)) { PlanAway(spawn); Mods = TwistsFor(Kind, seed); return; }
 
         var home = HomeBase.Position;
         ExtractHome = home != null && kind != Op.Radio;
@@ -238,6 +240,8 @@ public partial class Mission : Node3D
         if (!ExtractHome) BuildLandingZone();
         foreach (var step in Recipe()) { step.M = this; Steps.Add(step); }
         _campGuards = Guards.Count;
+        BuildBonuses();
+        AssignBonusCarriers();
         Player.Died += () => { if (State is Phase.Intel or Phase.Extract) { State = Phase.Failed; OperationSave.Clear(); } ShowPanel(); };
         if (SkipBriefing) Begin(); else ShowPanel();
     }
@@ -635,7 +639,7 @@ public partial class Mission : Node3D
         if (Kind == Op.None) { _marker.Visible = false; return; }
         float dt = (float)delta;
         if (_fireLight != null) _fireLight.LightEnergy = 2f + MathF.Sin((float)Time.GetTicksMsec() * .013f) * .3f + MathF.Sin((float)Time.GetTicksMsec() * .031f) * .2f;
-        if (State is Phase.Intel or Phase.Extract) { Elapsed += delta; Reinforce(dt); RadioChecks(dt); AutoSave(dt); }
+        if (State is Phase.Intel or Phase.Extract) { Elapsed += delta; Reinforce(dt); RadioChecks(dt); BonusTick(); AutoSave(dt); }
 
         if (Now is { } step)
         {
@@ -816,6 +820,14 @@ public partial class Mission : Node3D
             for (int k = 0; k < reward; k++) if (kit.Add(ItemDef.Supplies, 1, quiet: true)) got++;
             Hud($"Reward: {got} building supplies{(got < reward ? " (no room for the rest)" : "")}");
         }
+        _bonusMade = BonusesMade();
+        int extra = _bonusMade.Sum(BonusPay);
+        if (extra > 0 && Kit.Current is { } kit2)
+        {
+            for (int k = 0; k < extra; k++) kit2.Add(ItemDef.Supplies, 1, quiet: true);
+            Hud($"Bonus: +{extra} building supplies ({string.Join(", ", _bonusMade.Select(Describe))})");
+        }
+        GD.Print($"[mission] bonuses: {_bonusMade.Count}/{Mods.Bonuses.Count} ({string.Join(", ", _bonusMade)})");
         HomeBase.OperationDone();
         ShowPanel();
     }
@@ -980,7 +992,8 @@ public partial class Mission : Node3D
                 $"{OperationName.ToUpper()}   ·   {Describe(Kind).ToUpper()}\n\n{job}\n\n{after}" +
                 $"Insertion at {(int)StartHour:00}:{(int)(StartHour % 1 * 60):00} ({TimeOfDay.Describe(StartHour)}). " +
                 (StartHour < 5.5f || StartHour > 19.3f ? "It's dark: they won't see you far, but you won't see much either. " : "") +
-                (HasCamp(Kind) ? $"{Guards.Count} guards, reportedly all in a bad mood.   " : "") + $"Pay: {Reward(Kind)} building supplies.\n\n" +
+                (HasCamp(Kind) ? $"{Guards.Count} guards, reportedly all in a bad mood.   " : "") + $"Pay: {Reward(Kind)} building supplies.\n" +
+                TwistText() + "\n\n" +
                 "Tip: crouch (hold C, or Alt to toggle) in the ferns. Rain covers your footsteps.\n\n" +
                 "Press any key to begin.";
         }
@@ -996,7 +1009,8 @@ public partial class Mission : Node3D
             _panel.Text =
                 $"{OperationName.ToUpper()}: COMPLETE\n\n{done}\n\n" +
                 $"Time: {(int)Elapsed / 60}:{(int)Elapsed % 60:00}    Shots fired: {Rifle.ShotsFired}    Guards down: {down}/{Guards.Count}\n" +
-                $"Times spotted: {alerts}    Trees felled: {trees}{(trees > 0 ? " (the forestry department has questions)" : "")}    Paid: {Reward(Kind)} building supplies\n\n" +
+                $"Times spotted: {alerts}    Trees felled: {trees}{(trees > 0 ? " (the forestry department has questions)" : "")}    Paid: {Reward(Kind) + _bonusMade.Sum(BonusPay)} building supplies\n" +
+                (Mods.Bonuses.Count > 0 ? $"Bonus: {string.Join("   ", Mods.Bonuses.Select(b => (_bonusMade.Contains(b) ? "[x] " : "[ ] ") + Describe(b)))}\n\n" : "\n") +
                 $"{verdict}\n\n" +
                 (HomeBase.Saved != null ? "Space: close. The radio (F at home) has more work, and the build list."
                                         : "Enter: next operation (it starts where you're standing).\nSpace: keep exploring. Enter works any time.");
