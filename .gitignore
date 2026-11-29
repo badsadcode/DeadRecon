@@ -11,7 +11,9 @@ obj/
 /world/
 
 # Tree assets: not committed until re-exported (textures are duplicated per LOD, ~141 MB); consider Git LFS
-assets/
+/assets/*
+# ...except the interface art (small, and the screens use it)
+!/assets/ui/
 
 # Sound previews exported by --soundtest
 /tools/sounds/
