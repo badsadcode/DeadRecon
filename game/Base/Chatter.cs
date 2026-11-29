@@ -85,6 +85,15 @@ public static class Chatter
                 }));
             }
         }
+        // The army's garrison: everyone knows roughly where it is.
+        if (DeadRecon.World.Garrison.Site is { } gs && Settlements.Current is { } gmap && gs.Near >= 0 && gs.Near < gmap.Sites.Count)
+        {
+            var v = gmap.Sites[gs.Near];
+            string where = $"{Km(gs.At.DistanceTo(v.Centre))} {Dir(gs.At - v.Centre)} of {v.Name}";
+            int men = Region.GarrisonMen;
+            list.Add(("Lookout", men == 0 ? $"{gs.Name}, {where}, is still empty. The army is arguing about who goes back first."
+                : $"The garrison {where}: towers on every corner, jeeps, a radio mast. About {men} men. Don't go knocking at the front gate."));
+        }
         // Places out there you haven't found: hunters and traders talk (with a direction from a village you know).
         if (Settlements.Current is { } map)
             foreach (var s in DeadRecon.World.Landmarks.Spots.Where(s => !Region.HasFound(s.Id) && s.Near >= 0 && s.Near < map.Sites.Count).OrderBy(s => s.At.DistanceTo(home)).Take(2))

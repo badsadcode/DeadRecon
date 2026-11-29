@@ -250,6 +250,16 @@ public partial class MapView : Control
     /// <summary>Points of interest you've found: a small diamond and the name, drawn in ink like the paper map.</summary>
     private void DrawLandmarks(Color ink)
     {
+        if (DeadRecon.World.Garrison.Site is { } gs && DeadRecon.World.Region.HasFound("garrison"))
+        {
+            var gp = ToScreen(gs.At.X, gs.At.Z);
+            var red = new Color(.75f, .15f, .1f);
+            bool held = DeadRecon.World.Region.GarrisonMen > 0;
+            var col = held ? red : new Color(ink, .6f);
+            DrawRect(new Rect2(gp - new Vector2(10, 8), new Vector2(20, 16)), col, false, 2.5f);
+            foreach (var (x, y) in new[] { (-10, -8), (10, -8), (-10, 8), (10, 8) }) DrawRect(new Rect2(gp + new Vector2(x, y) - Vector2.One * 2.5f, Vector2.One * 5), col);
+            UiStyle.Text(this, gp + new Vector2(14, 5), gs.Name.ToUpper() + (held ? "" : "  (EMPTY)"), 12, col, bold: true);
+        }
         foreach (var s in DeadRecon.World.Landmarks.Spots)
         {
             if (!DeadRecon.World.Region.HasFound(s.Id)) continue;

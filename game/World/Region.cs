@@ -82,6 +82,10 @@ public static class Region
         /// <summary>Points of interest you've found, and the ones whose cache you've searched (Landmarks).</summary>
         public List<string> FoundPlaces { get; set; } = new();
         public List<string> TakenPlaces { get; set; } = new();
+        /// <summary>Men at the garrison (Garrison.cs), and hours since it was emptied (0: it isn't).</summary>
+        public int GarrisonMen { get; set; } = Garrison.Full;
+        public float GarrisonEmptyHours { get; set; }
+        public float GarrisonRefillHours { get; set; }
         public int NextAct { get; set; } = 1;
         /// <summary>The Garrison's hunger: grows by the hour, a rice tax resets it.</summary>
         public float RiceNeed { get; set; } = 12;
@@ -302,6 +306,7 @@ public static class Region
             }
         }
         RunActs();
+        GarrisonTick();
         Think();
     }
 
@@ -505,6 +510,46 @@ public static class Region
     public static void Found(string id) { if (!_s.FoundPlaces.Contains(id)) { _s.FoundPlaces.Add(id); Save(); } }
     public static bool HasTaken(string id) => _s.TakenPlaces.Contains(id);
     public static void Took(string id) { if (!_s.TakenPlaces.Contains(id)) { _s.TakenPlaces.Add(id); Save(); } }
+
+    // ================================================================= the garrison (Garrison.cs)
+
+    public static int GarrisonMen => _s.GarrisonMen;
+    /// <summary>You're close enough to see it: nobody arrives or leaves while you watch.</summary>
+    public static bool GarrisonWatched { get; set; }
+
+    /// <summary>Men killed at the garrison (all of them: it's emptied).</summary>
+    public static void GarrisonLost(int dead)
+    {
+        if (dead <= 0) return;
+        _s.GarrisonMen = Math.Max(0, _s.GarrisonMen - dead);
+        _s.GarrisonRefillHours = 0;
+        string name = Garrison.Site?.Name ?? "the garrison";
+        if (_s.GarrisonMen == 0)
+        {
+            _s.GarrisonEmptyHours = 0;
+            Add($"{name} has fallen. The army will want it back.");
+            Nudge(Side.Garrison, -25, $"you took {name}");
+            Nudge(Side.HQ, 15, $"you took {name}");
+            Nudge(Side.Bands, 8, "the army lost its garrison");
+            Relate(Side.Garrison, Side.Villages, -5);
+            foreach (var p in _s.Places)
+                if (Site(p.Site) is { } s && s.IsSettlement && Garrison.Site is { } g && s.Centre.DistanceTo(g.At) < 2500) Shake(p, Mood.Celebrating, 24, $"{name} has fallen");
+            foreach (var p in _s.Places) if (Site(p.Site)?.Kind == "outpost") Shake(p, Mood.Alert, 36, $"{name} fell");
+        }
+        else Add($"{name} lost {dead} men. {_s.GarrisonMen} left.");
+        Save();
+    }
+
+    /// <summary>Hourly: the garrison fills up again, a man at a time; emptied, a new one comes after three days.</summary>
+    private static void GarrisonTick()
+    {
+        if (Garrison.Site == null || GarrisonWatched) return;
+        if (_s.GarrisonMen == 0)
+        {
+            if ((_s.GarrisonEmptyHours += 1) >= 72) { _s.GarrisonMen = Garrison.Full / 2; _s.GarrisonEmptyHours = 0; Add($"Trucks came up the road: {Garrison.Site.Value.Name} has soldiers again. Eight, for now."); }
+        }
+        else if (_s.GarrisonMen < Garrison.Full && (_s.GarrisonRefillHours += 1) >= 8) { _s.GarrisonMen++; _s.GarrisonRefillHours = 0; }
+    }
 
     // ================================================================= operations against the acts (build step 3)
 
