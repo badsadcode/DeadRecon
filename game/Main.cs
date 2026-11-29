@@ -64,6 +64,7 @@ public partial class Main : Node3D
 			args.FirstOrDefault(a => a.StartsWith($"--{name}="))?.Split('=', 2)[1] ?? fallback;
 
 		DeadRecon.UI.Settings.Load();
+		DeadRecon.UI.Settings.ApplyVideo(this);
 		DeadRecon.Audio.Ambience.SetupBuses();
 		_hud = new Label { Position = new Vector2(12, 10) };
 		_hud.AddThemeColorOverride("font_shadow_color", Colors.Black);
@@ -82,7 +83,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -343,6 +344,10 @@ public partial class Main : Node3D
 		_menu = new DeadRecon.UI.PauseMenu { Walker = _walker };
 		_menu.Changed += () => _hud.Visible = DeadRecon.UI.Settings.ShowDebug;
 		AddChild(_menu);
+		// The title screen: once at start (and after "Quit to title"); never in tests or with --notitle.
+		if (!testing && DeadRecon.UI.TitleScreen.ShowNext && Arg("notitle", "") == "" && Arg("menutest", "") == "")
+			AddChild(new DeadRecon.UI.TitleScreen { Walker = _walker, Ready = () => !_waitingForGround && _terrain.Settled });
+		else DeadRecon.UI.TitleScreen.ShowNext = false;
 		_hud.Visible = (DeadRecon.UI.Settings.ShowDebug || testing) && Arg("clean", "") == "";
 
 		string shots = Arg("shots", "");
@@ -443,6 +448,7 @@ public partial class Main : Node3D
 		if (Arg("fittest", "") != "") _ = RunFitTest(Arg("fittest", ""));
 		if (Arg("magtest", "") != "") _ = RunMagTest(Arg("magtest", ""));
 		if (Arg("sizetest", "") != "") _ = RunSizeTest(Arg("sizetest", ""));
+		if (Arg("menutest", "") != "") _ = RunMenuTest(Arg("menutest", ""));
 		if (Arg("uitest", "") != "") _ = RunUiTest(Arg("uitest", ""));
 		if (Arg("convoytest", "") != "") _ = RunConvoyTest(Arg("convoytest", ""), Arg("spotted", "") != "");
 		string sbTest = Arg("squadbasetest", "");
@@ -1708,6 +1714,45 @@ public partial class Main : Node3D
 	/// at a time; the HUD counts the right thing; the backpack says what each magazine is for.</summary>
 	/// <summary>Every gun with everything it takes fitted: the gunsmith picture and an aimed view, plus the part sizes
 	/// the attachments are scaled from (docs/ATTACHMENTS_PLAN.md, step 3).</summary>
+	/// <summary>The title screen and the options (every tab), the new-game question, credits, the pause menu.</summary>
+	private async Task RunMenuTest(string dir)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			async Task Shot(string name) { await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+			_time.Frozen = true; _time.Hour = 9.5f;
+			_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+			var title = new DeadRecon.UI.TitleScreen { Walker = _walker, Ready = () => !_waitingForGround && _terrain.Settled };
+			AddChild(title);
+			for (int f = 0; f < 1800 && !GetTree().Paused; f++) await Frames(1);
+			await Frames(30);
+			await Shot("1_title");
+			T FindIn<T>(Node n) where T : Node { foreach (var c in n.FindChildren("*", "", true, false)) if (c is T t) return t; return null!; }
+			Button ButtonNamed(string text) { foreach (var c in title.FindChildren("*", "Button", true, false)) if (c is Button b && b.Text == text) return b; return null!; }
+			ButtonNamed("Options").EmitSignal(BaseButton.SignalName.Pressed);
+			var tabs = FindIn<TabContainer>(title);
+			for (int t = 0; t < tabs.GetTabCount(); t++) { tabs.CurrentTab = t; await Shot($"2_options_{t + 1}_{tabs.GetTabTitle(t).ToLower()}"); }
+			ButtonNamed("Back").EmitSignal(BaseButton.SignalName.Pressed);
+			if (ButtonNamed("New game") is { Visible: true } ng) { ng.EmitSignal(BaseButton.SignalName.Pressed); await Shot("3_new_game"); ButtonNamed("Keep my game").EmitSignal(BaseButton.SignalName.Pressed); }
+			ButtonNamed("Credits").EmitSignal(BaseButton.SignalName.Pressed);
+			await Shot("4_credits");
+			FindIn<Button>(title).GetTree();
+			foreach (var c in title.FindChildren("*", "Button", true, false)) if (c is Button b && b.Text == "Back" && b.IsVisibleInTree()) { b.EmitSignal(BaseButton.SignalName.Pressed); break; }
+			GD.Print($"[menutest] continue enabled: {!ButtonNamed(DeadRecon.UI.Saves.Exist() ? "Continue" : "Begin").Disabled}, paused {GetTree().Paused}");
+			ButtonNamed(DeadRecon.UI.Saves.Exist() ? "Continue" : "Begin").EmitSignal(BaseButton.SignalName.Pressed);
+			await Frames(20);
+			GD.Print($"[menutest] after continue: title open {DeadRecon.UI.TitleScreen.IsOpen}, paused {GetTree().Paused}");
+			_menu.Show();
+			await Shot("5_pause");
+			GD.Print("[menutest] done");
+		}
+		catch (Exception e) { GD.PrintErr($"[menutest] FAILED: {e}"); }
+		GetTree().Paused = false;
+		GetTree().Quit();
+	}
+
 	private async Task RunSizeTest(string dir)
 	{
 		try

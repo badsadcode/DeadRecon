@@ -4,8 +4,8 @@ using Godot;
 namespace DeadRecon.UI;
 
 /// <summary>
-/// Esc: pause the game and show settings. Resume, new operation, difficulty, mouse sensitivity, invert Y,
-/// debug info, quit. Changes save straight away (Settings).
+/// Esc: pause the game. Resume, Options (the same panel as the title screen's), abandon the operation, quit to the
+/// title, quit to the desktop.
 /// </summary>
 public partial class PauseMenu : CanvasLayer
 {
@@ -15,7 +15,7 @@ public partial class PauseMenu : CanvasLayer
     public DeadRecon.Player.Walker? Walker;
 
     private Control _root = null!;
-    private Label _difficultyNote = null!;
+    private Control _sheet = null!;
 
     public override void _Ready()
     {
@@ -31,6 +31,7 @@ public partial class PauseMenu : CanvasLayer
         var centre = new CenterContainer();
         centre.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         var sheet = new PanelContainer();   // the painted canvas panel (UiArt.Theme)
+        _sheet = sheet;
         sheet.AddChild(box);
         centre.AddChild(sheet);
         _root.AddChild(centre);
@@ -40,69 +41,35 @@ public partial class PauseMenu : CanvasLayer
         box.AddChild(title);
 
         Button(box, "Resume", Close);
-        Button(box, "New operation", () => { Close(); DeadRecon.Missions.OperationSave.Clear(); GetTree().ReloadCurrentScene(); });
-
+        Button(box, "Options", () => { sheet.Visible = false; _optionsHolder.Visible = true; });
+        if (DeadRecon.Missions.Mission.Current is { Kind: not DeadRecon.Missions.Mission.Op.None })
+            Button(box, "Abandon this operation", () => { Close(); DeadRecon.Missions.OperationSave.Clear(); GetTree().ReloadCurrentScene(); });
         box.AddChild(new HSeparator());
-        var diff = new OptionButton();
-        foreach (var l in Enum.GetValues<Settings.Level>()) diff.AddItem(l.ToString());
-        diff.Selected = (int)Settings.Difficulty;
-        diff.ItemSelected += i => { Settings.Difficulty = (Settings.Level)(int)i; Settings.Save(); UpdateNote(); };
-        Row(box, "Difficulty", diff);
-        _difficultyNote = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1, 1, 1, .7f) };
-        box.AddChild(_difficultyNote);
-        UpdateNote();
-
-        var style = new OptionButton();
-        style.AddItem("Blocky");
-        style.AddItem("Smooth");
-        style.Selected = Settings.SoldierStyle == "smooth" ? 1 : 0;
-        style.ItemSelected += i => { Settings.SoldierStyle = i == 1 ? "smooth" : "blocky"; Settings.Save(); };
-        Row(box, "Soldier style", style);
-        box.AddChild(new Label { Text = "(soldier style applies from the next operation)", Modulate = new Color(1, 1, 1, .5f) });
-
-        Slider(box, "Volume", 0, 1, Settings.MasterVolume, v => { Settings.MasterVolume = v; DeadRecon.Audio.Ambience.ApplyVolumes(); }, v => $"{v * 100:0}%");
-        Slider(box, "Jungle sounds", 0, 1.5f, Settings.AmbienceVolume, v => { Settings.AmbienceVolume = v; DeadRecon.Audio.Ambience.ApplyVolumes(); }, v => $"{v * 100:0}%");
-
-        var sens = new HSlider { MinValue = .2, MaxValue = 3, Step = .05, Value = Settings.MouseSensitivity, CustomMinimumSize = new Vector2(220, 0) };
-        var sensLabel = new Label { Text = $"{Settings.MouseSensitivity:0.00}x" };
-        sens.ValueChanged += v => { Settings.MouseSensitivity = (float)v; sensLabel.Text = $"{v:0.00}x"; Settings.Save(); };
-        var sensRow = new HBoxContainer();
-        sensRow.AddChild(sens);
-        sensRow.AddChild(sensLabel);
-        Row(box, "Mouse sensitivity", sensRow);
-
-        Check(box, "Invert mouse Y", Settings.InvertY, v => Settings.InvertY = v);
-        Check(box, "Bullet tracers", Settings.Tracers, v => Settings.Tracers = v);
-        Check(box, "Light shafts (volumetric fog)", Settings.LightShafts, v => Settings.LightShafts = v);
-        Check(box, "Show debug info (F3)", Settings.ShowDebug, v => Settings.ShowDebug = v);
-
-        box.AddChild(new HSeparator());
+        Button(box, "Quit to title", () =>
+        {
+            DeadRecon.Missions.Mission.Current?.SaveIfSafe();
+            TitleScreen.ShowNext = true;
+            GetTree().Paused = false;
+            GetTree().ReloadCurrentScene();
+        });
         Button(box, "Quit to desktop", () =>
         {
             // Mid-operation: saved if it's safe; otherwise you carry on from the last safe moment.
             DeadRecon.Missions.Mission.Current?.SaveIfSafe();
             GetTree().Quit();
         });
-        var help = new Label
-        {
-            Text = "WASD move · Shift run · hold C / Alt toggle crouch · Space jump · Q/E lean · C while sprinting slide · LMB fire · RMB scope (Shift: hold breath) · R reload · V semi/auto · F (hold) take · N weather · T ground look",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1, 1, 1, .55f),
-        };
-        box.AddChild(help);
+
+        // The options sheet replaces the pause sheet while it's open.
+        var options = new OptionsPanel();
+        options.Changed += () => Changed?.Invoke();
+        options.Closed += () => { _optionsHolder.Visible = false; sheet.Visible = true; };
+        _optionsHolder = new CenterContainer { Visible = false };
+        _optionsHolder.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _optionsHolder.AddChild(options);
+        _root.AddChild(_optionsHolder);
     }
 
-    private static void Slider(Container parent, string label, float min, float max, float value, Action<float> set, Func<float, string> show)
-    {
-        var slider = new HSlider { MinValue = min, MaxValue = max, Step = .01, Value = value, CustomMinimumSize = new Vector2(220, 0) };
-        var text = new Label { Text = show(value) };
-        slider.ValueChanged += v => { set((float)v); text.Text = show((float)v); Settings.Save(); };
-        var row = new HBoxContainer();
-        row.AddChild(slider);
-        row.AddChild(text);
-        Row(parent, label, row);
-    }
-
-    private void UpdateNote() => _difficultyNote.Text = Settings.Describe(Settings.Difficulty);
+    private CenterContainer _optionsHolder = null!;
 
     private static void Button(Container parent, string text, Action pressed)
     {
@@ -111,26 +78,13 @@ public partial class PauseMenu : CanvasLayer
         parent.AddChild(b);
     }
 
-    private static void Row(Container parent, string label, Control control)
-    {
-        var row = new HBoxContainer();
-        row.AddChild(new Label { Text = label, CustomMinimumSize = new Vector2(170, 0) });
-        row.AddChild(control);
-        parent.AddChild(row);
-    }
-
-    private void Check(Container parent, string text, bool value, Action<bool> set)
-    {
-        var c = new CheckBox { Text = text, ButtonPressed = value };
-        c.Toggled += v => { set(v); Settings.Save(); Changed?.Invoke(); };
-        parent.AddChild(c);
-    }
-
     public override void _UnhandledInput(InputEvent e)
     {
+        if (TitleScreen.IsOpen) return;
         if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Escape })
         {
-            if (Open) Close(); else Show();
+            if (_optionsHolder.Visible) { _optionsHolder.Visible = false; _sheet.Visible = true; }
+            else if (Open) Close(); else Show();
             GetViewport().SetInputAsHandled();
         }
     }
@@ -138,6 +92,7 @@ public partial class PauseMenu : CanvasLayer
     public new void Show()
     {
         _root.Visible = true;
+        _sheet.Visible = true; _optionsHolder.Visible = false;
         GetTree().Paused = true;
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }

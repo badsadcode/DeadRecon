@@ -27,7 +27,9 @@ public partial class Weapon : Node3D
     private float HipSpread => Def.HipSpread;
     private float AimSpread => Def.AimSpread;
     private float Damage => Def.Damage;   // rifle 34: three to the body; the guard triples it for headshots
-    private const float RaiseFov = 40, ScopeFov = 11, HipFov = 70, AimSpeed = 7;  // ScopeFov 11 = roughly 6x
+    private const float RaiseFov = 40, ScopeFov = 11, AimSpeed = 7;  // ScopeFov 11 = roughly 6x
+    /// <summary>From the hip (Options: field of view).</summary>
+    private static float HipFov => DeadRecon.UI.Settings.Fov;
     private static readonly Vector3 HipOffset = new(.16f, -.21f, -.36f); // where the grip sits relative to the eye
 
     public int Ammo => Kit.Current?.Loaded ?? 0;

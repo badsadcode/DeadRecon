@@ -87,7 +87,7 @@ public partial class Hud : Control
     private const float GoalShowFor = 8;
     private string _goalKey = "";
     private float _goalAge;
-    private bool _goalsPinned;
+    private bool _goalsPinned = Settings.PinObjective;
 
     /// <summary>Y: open or close the talk history (Esc closes it too). O: keep the objective on screen.</summary>
     public override void _Input(InputEvent e)
