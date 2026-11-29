@@ -7,6 +7,15 @@
 > Tom: "Missions that adapt: same idea, different places, different details. A simulated world, like Boiling
 > Point: Road to Hell. Factions, relationships, interactions, moods. A living world."
 
+> **Status, 30 Nov 2026: step 1 (the region core) is in.** `game/World/Region.cs`: five sides with standing and
+> relations, every site's owner, men, stores and mood, an hourly tick (`RegionClock`), saved per world in
+> `user://region.json` (village support moved in; villages.json is imported once). Checkpoint garrisons live there:
+> a cleared checkpoint stays empty, nearby checkpoints go on alert (+1 man), villages nearby celebrate, the army
+> re-mans it with two men after 48 game hours (never while you're within 700 m) and tops it up a man a day. Villagers
+> shot or killed, gunfire, and operations won or lost feed moods and standing. You see it on **radio page 5,
+> VALLEY**, in radio rumours, in the headman's news, and as "while you slept" notes. Test: `--regiontest=<dir>`.
+> Instead of a debug page on F8, the Valley page is the window. Next: step 2, the army's acts.
+
 ## The idea in one paragraph
 
 The valley has **several sides**, not just "them and you". They want things (rice, money, roads, revenge), they like

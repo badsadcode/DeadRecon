@@ -85,6 +85,18 @@ public static class Chatter
                 }));
             }
         }
+        // The valley: what happened lately, and the places that aren't calm.
+        foreach (var n in Region.History.Where(n => (Region.Day - n.Day) * 24 + Region.Hour - n.Hour <= 12).TakeLast(2))
+            list.Add(("Rumour", $"Word is: {char.ToLower(n.Text[0])}{n.Text[1..]}"));
+        if (Settlements.Current is { } valley)
+            foreach (var p in Region.Places.Where(p => p.Mood != Region.Mood.Calm && p.Why != "" && p.Site < valley.Sites.Count)
+                         .OrderBy(p => valley.Sites[p.Site].Centre.DistanceTo(home)).Take(2))
+            {
+                var s = valley.Sites[p.Site];
+                list.Add((s.Kind == "outpost" ? "Lookout" : "Rumour", s.Kind == "outpost"
+                    ? $"{s.Name} is {Region.Describe(p.Mood, true)}. {char.ToUpper(p.Why[0])}{p.Why[1..]}. Extra eyes on the road."
+                    : $"People in {s.Name} are {Region.Describe(p.Mood, false)}: {p.Why}."));
+            }
         if (DeadRecon.World.Weather.Current is { } w && w.Target != DeadRecon.World.Weather.Kind.Clear)
             list.Add(("Weather", "Rain coming in. Good cover for moving, bad for your socks."));
         return list;

@@ -91,6 +91,7 @@ public partial class RadioScreen : Control
             if (k.PhysicalKeycode == Key.Key2) _page = 1;
             if (k.PhysicalKeycode == Key.Key3) _page = 2;
             if (k.PhysicalKeycode == Key.Key4) _page = 3;
+            if (k.PhysicalKeycode == Key.Key5) _page = 4;
             QueueRedraw();
             GetViewport().SetInputAsHandled();
             return;
@@ -139,26 +140,27 @@ public partial class RadioScreen : Control
         DrawSetTransform(_offset, 0, Vector2.One * _scale);
         UiArt.Frame(this, "frames/radio_header", new Rect2(40, 28, 1520, 92));
         UiStyle.Text(this, new Vector2(70, 78), "FIELD RADIO", 34, UiStyle.Ink, bold: true);
-        string[] tabs = { "1   OPERATIONS", "2   BUILD", "3   RADIO LOG", "4   SOLDIERS" };
-        for (int i = 0; i < 4; i++)
+        string[] tabs = { "1   OPERATIONS", "2   BUILD", "3   RADIO LOG", "4   SOLDIERS", "5   VALLEY" };
+        for (int i = 0; i < tabs.Length; i++)
         {
-            var r = new Rect2(330 + i * 200, 50, 190, 38);
+            var r = new Rect2(330 + i * 166, 50, 158, 38);
             bool on = _page == i;
             if (!UiArt.Frame(this, on ? "frames/tab_selected" : r.HasPoint(_mouse) ? "frames/tab_hover" : "frames/tab_normal", r))
             {
                 DrawRect(r, on ? new Color(UiStyle.Olive, .55f) : r.HasPoint(_mouse) ? UiStyle.Faint : new Color(0, 0, 0, 0));
                 if (on) DrawRect(new Rect2(r.Position + new Vector2(0, 35), new Vector2(r.Size.X, 3)), UiStyle.Amber);
             }
-            UiStyle.Text(this, r.Position + new Vector2(0, 25), tabs[i], 16, on ? UiStyle.Ink : UiStyle.Dim, HorizontalAlignment.Center, r.Size.X, bold: on);
+            UiStyle.Text(this, r.Position + new Vector2(0, 25), tabs[i], 15, on ? UiStyle.Ink : UiStyle.Dim, HorizontalAlignment.Center, r.Size.X, bold: on);
             int page = i;
             _buttons.Add((r, () => _page = page));
         }
         int supplies = Structures.Supplies();
-        UiStyle.Text(this, new Vector2(930, 78), $"BUILDING SUPPLIES: {supplies}   ·   OPERATIONS DONE: {HomeBase.Saved?.Operations ?? 0}", 14, UiStyle.Dim, HorizontalAlignment.Right, 600);
+        UiStyle.Text(this, new Vector2(1180, 66), $"SUPPLIES: {supplies}", 14, UiStyle.Dim, HorizontalAlignment.Right, 350);
+        UiStyle.Text(this, new Vector2(1180, 88), $"OPERATIONS DONE: {HomeBase.Saved?.Operations ?? 0}   ·   DAY {DeadRecon.World.Region.Day}", 14, UiStyle.Dim, HorizontalAlignment.Right, 350);
         if (!UiArt.Frame(this, "frames/divider", new Rect2(70, 124, 1460, 4))) DrawLine(new Vector2(70, 108), new Vector2(1530, 108), UiStyle.Faint, 1);
-        if (_page == 0) DrawOperations(); else if (_page == 1) DrawBuild(supplies); else if (_page == 2) DrawLog(); else DrawSoldiers();
+        if (_page == 0) DrawOperations(); else if (_page == 1) DrawBuild(supplies); else if (_page == 2) DrawLog(); else if (_page == 3) DrawSoldiers(); else DrawValley();
         if (_messageAge < 3.5f) UiStyle.Text(this, new Vector2(0, 820), _message, 17, new Color(UiStyle.Amber, Math.Clamp(3.5f - _messageAge, 0, 1)), HorizontalAlignment.Center, RefW);
-        UiStyle.Text(this, new Vector2(70, 868), "Click to choose  ·  1-4: pages  ·  Tab or Esc: close", 13, UiStyle.Dim);
+        UiStyle.Text(this, new Vector2(70, 868), "Click to choose  ·  1-5: pages  ·  Tab or Esc: close", 13, UiStyle.Dim);
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 
@@ -259,6 +261,87 @@ public partial class RadioScreen : Control
         }
         UiStyle.Text(this, new Vector2(70, 185 + i * 76 + 30), "Guns: any gun you've carried home is in the armory. Squad orders in the field: F1-F3 one, F4 all, then 1 follow · 2 hold · 3 go there · 4 weapons free/hold fire.", 14, UiStyle.Dim);
     }
+
+    /// <summary>Page 5: the valley as the region remembers it. The sides and how they see you, the places nearest home
+    /// and their moods, and what happened lately (docs/LIVING_WORLD_PLAN.md, "Making it readable").</summary>
+    private void DrawValley()
+    {
+        // The sides.
+        var left = new Rect2(70, 140, 520, 640);
+        if (!UiArt.Frame(this, "frames/panel_canvas", left)) DrawRect(left, UiStyle.Panel);
+        UiStyle.Text(this, left.Position + new Vector2(24, 40), "THE SIDES", 18, UiStyle.Ink, bold: true);
+        UiStyle.Text(this, left.Position + new Vector2(24, 62), "How each of them sees you, and what moved it last", 13, UiStyle.Dim);
+        float y = left.Position.Y + 106;
+        foreach (var side in new[] { Region.Side.Garrison, Region.Side.Villages, Region.Side.Boatmen, Region.Side.Bands, Region.Side.HQ })
+        {
+            float v = Region.Standing(side);
+            var col = v < -35 ? UiStyle.Danger : v < 15 ? UiStyle.Amber : UiStyle.Good;
+            UiStyle.Text(this, new Vector2(left.Position.X + 24, y), Region.Name(side).ToUpper(), 15, UiStyle.Ink, bold: true);
+            UiStyle.Text(this, new Vector2(left.Position.X + 24, y), $"{(v > 0 ? "+" : "")}{v:0}", 15, col, HorizontalAlignment.Right, left.Size.X - 48);
+            var track = new Rect2(left.Position.X + 24, y + 10, left.Size.X - 48, 6);
+            if (!UiArt.Frame(this, "frames/bar_track", track)) DrawRect(track, UiStyle.Faint);
+            float mid = track.Position.X + track.Size.X / 2, w = track.Size.X / 2 * Math.Abs(v) / 100;
+            var fill = new Rect2(v >= 0 ? mid : mid - w, track.Position.Y, w, track.Size.Y);
+            if (w > .5f && !UiArt.Frame(this, "frames/bar_fill", fill, col)) DrawRect(fill, col);
+            DrawLine(new Vector2(mid, track.Position.Y - 3), new Vector2(mid, track.End.Y + 3), UiStyle.Dim, 1);
+            string why = side == Region.Side.Villages ? "the average of every village (each has its own)" : Region.StandingWhy(side);
+            UiStyle.Text(this, new Vector2(left.Position.X + 24, y + 36), why, 13, UiStyle.Dim);
+            y += 74;
+        }
+        UiStyle.Text(this, new Vector2(left.Position.X + 24, y + 10), "BETWEEN THEM", 15, UiStyle.Ink, bold: true);
+        y += 36;
+        foreach (var (a, b) in new[] { (Region.Side.Garrison, Region.Side.Bands), (Region.Side.Garrison, Region.Side.Villages), (Region.Side.Villages, Region.Side.Boatmen), (Region.Side.Villages, Region.Side.Bands) })
+        {
+            float r = Region.Relation(a, b);
+            UiStyle.Text(this, new Vector2(left.Position.X + 24, y), $"{Region.Name(a)} and {Region.Name(b).Replace("The ", "the ")}: {Region.Relationship(r)}", 13, UiStyle.Dim);
+            y += 22;
+        }
+
+        // The places nearest home.
+        var right = new Rect2(610, 140, 920, 400);
+        if (!UiArt.Frame(this, "frames/panel_canvas", right)) DrawRect(right, UiStyle.Panel);
+        UiStyle.Text(this, right.Position + new Vector2(24, 40), "NEAREST PLACES", 18, UiStyle.Ink, bold: true);
+        var home = HomeBase.Saved is { } hb ? new Vector3(hb.X, 0, hb.Z) : Player.GlobalPosition;
+        if (Settlements.Current is { } towns)
+        {
+            float x0 = right.Position.X + 24;
+            y = right.Position.Y + 76;
+            UiStyle.Text(this, new Vector2(x0, y), "PLACE", 12, UiStyle.Dim); UiStyle.Text(this, new Vector2(x0 + 270, y), "MOOD", 12, UiStyle.Dim);
+            UiStyle.Text(this, new Vector2(x0 + 520, y), "YOU", 12, UiStyle.Dim); UiStyle.Text(this, new Vector2(x0 + 700, y), "", 12, UiStyle.Dim);
+            y += 26;
+            foreach (var site in towns.Sites.Where(s => s.IsSettlement || s.Kind == "outpost").OrderBy(s => Flat(s.Centre - home)).Take(10))
+            {
+                var p = Region.At(site.Index);
+                bool army = site.Kind == "outpost";
+                float km = Flat(site.Centre - home) / 1000;
+                UiStyle.Text(this, new Vector2(x0, y), site.Name, 15, UiStyle.Ink, bold: true);
+                UiStyle.Text(this, new Vector2(x0 + 170, y), $"{km:0.0} km", 13, UiStyle.Dim);
+                var mood = p?.Mood ?? Region.Mood.Calm;
+                var moodCol = mood switch { Region.Mood.Calm => UiStyle.Dim, Region.Mood.Celebrating => UiStyle.Good, Region.Mood.Nervous or Region.Mood.Alert => UiStyle.Amber, _ => UiStyle.Danger };
+                UiStyle.Text(this, new Vector2(x0 + 270, y), Region.Describe(mood, army) + (p is { Why: not "" } ? $" ({p.Why})" : ""), 13, moodCol, HorizontalAlignment.Left, 240);
+                if (army)
+                    UiStyle.Text(this, new Vector2(x0 + 520, y), p == null ? "" : p.Men == 0 ? $"empty ({Region.ReoccupyHours - p.EmptyHours:0} h until they're back?)" : $"{p.Men} men", 13, p?.Men == 0 ? UiStyle.Good : UiStyle.Dim);
+                else
+                    UiStyle.Text(this, new Vector2(x0 + 520, y), DeadRecon.People.Support.Describe(DeadRecon.People.Support.LevelAt(site.Index)), 13, UiStyle.Dim);
+                y += 28;
+            }
+        }
+
+        // What happened lately.
+        var lately = new Rect2(610, 556, 920, 224);
+        if (!UiArt.Frame(this, "frames/panel_canvas", lately)) DrawRect(lately, UiStyle.Panel);
+        UiStyle.Text(this, lately.Position + new Vector2(24, 40), "LATELY", 18, UiStyle.Ink, bold: true);
+        y = lately.Position.Y + 74;
+        if (Region.History.Count == 0) UiStyle.Text(this, new Vector2(lately.Position.X + 24, y), "Nothing worth a rumour yet. Give it time, or give them a reason.", 14, UiStyle.Dim);
+        foreach (var n in Region.History.Reverse().Take(6))
+        {
+            UiStyle.Text(this, new Vector2(lately.Position.X + 24, y), Region.Clock(n), 13, UiStyle.Amber);
+            UiStyle.Text(this, new Vector2(lately.Position.X + 160, y), n.Text, 14, UiStyle.Ink, HorizontalAlignment.Left, 740);
+            y += 25;
+        }
+    }
+
+    private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
 
     private void DrawLog()
     {

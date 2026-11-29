@@ -160,7 +160,7 @@ public partial class VillageLife : Node
             folk.GunfireCooldown = 25;
             // Shooting soldiers who are in the village is defending it; shooting at nothing is just frightening.
             bool soldiersHere = Guard.All.Exists(g => g.State != Guard.Mood.Dead && g.GlobalPosition.DistanceTo(site.Centre) < site.Radius + 60);
-            if (!soldiersHere) Support.Change(index, -3, "gunfire in the village");
+            if (!soldiersHere) { Support.Change(index, -3, "gunfire in the village"); Region.VillageShaken(index, false, false); }
         }
     }
 
@@ -182,6 +182,7 @@ public partial class VillageLife : Node
         foreach (var s in Towns.Sites)
             if (s.IsSettlement && (nearest == null || s.Centre.DistanceTo(Mission.Camp) < nearest.Centre.DistanceTo(Mission.Camp))) nearest = s;
         if (nearest == null || nearest.Centre.DistanceTo(Mission.Camp) > 2500) return;
+        Region.Shake(nearest.Index, Region.Mood.Celebrating, 6, "the camp near them was hit");
         Support.Change(nearest.Index, 12, "the camp near them was hit");
         Support.Spread(nearest.Index, 3);
     }
@@ -313,6 +314,15 @@ public partial class VillageLife : Node
             parts.Add($"There's a camp {Compass(to)} of here, maybe {Mathf.Round(to.Length() / 50) * 50:0} metres. {Count(alive)} soldiers, last time anyone looked.");
             if (level >= Support.Level.Friendly) parts.Add("One of them never leaves the radio. Sits there all day like a hen on an egg.");
         }
+        if (Region.At(site.Index) is { Mood: not Region.Mood.Calm } here && here.Why != "")
+            parts.Add(here.Mood switch
+            {
+                Region.Mood.Angry => $"We are angry. {char.ToUpper(here.Why[0])}{here.Why[1..]}. Nobody here will forget it.",
+                Region.Mood.Frightened => $"People are frightened. {char.ToUpper(here.Why[0])}{here.Why[1..]}.",
+                Region.Mood.Celebrating => $"Tonight we eat well! {char.ToUpper(here.Why[0])}{here.Why[1..]}.",
+                Region.Mood.Nervous => "Everyone's jumpy. Too much shooting lately.",
+                _ => $"{char.ToUpper(here.Why[0])}{here.Why[1..]}.",
+            });
         var cp = NearestCheckpoint(site);
         bool quiet = JobBoard.Current?.CheckpointDone(site.Index) == true || (_jobs.TryGetValue(site.Index, out var j) && j.Done);
         if (cp != null) parts.Add($"{cp.Name} is {Compass(cp.Centre - site.Centre)}, on the road. {(quiet ? "Quiet now, thanks to you." : "Avoid it if you can.")}");

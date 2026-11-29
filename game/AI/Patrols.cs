@@ -37,7 +37,8 @@ public partial class Patrols : Node
     private sealed class Garrison
     {
         public Settlements.Site Site = null!;
-        public int Alive = -1;                   // -1: not met yet
+        /// <summary>Men at the checkpoint: the Region remembers (between sessions, and it re-mans it in time).</summary>
+        public int Alive { get => Region.Men(Site.Index) is var m and >= 0 ? m : Region.FullGarrison(Site); set => Region.GarrisonLeft(Site.Index, value); }
         public readonly List<Guard> Guards = new();
         public bool Cleared => Alive == 0;
     }
@@ -132,7 +133,7 @@ public partial class Patrols : Node
                 int alive = g.Guards.Count(x => IsInstanceValid(x) && x.State != Guard.Mood.Dead);
                 if (alive == 0 && !g.Cleared)
                 {
-                    g.Alive = 0;
+                    Region.CheckpointCleared(g.Site.Index);
                     Hud.Toast($"{g.Site.Name} is clear");
                 }
                 if (d > FreeDistance && g.Guards.All(x => !IsInstanceValid(x) || x.State is Guard.Mood.Patrol or Guard.Mood.Dead))
@@ -193,8 +194,7 @@ public partial class Patrols : Node
     private void Man(Garrison g)
     {
         var c = g.Site.Centre with { Y = World.HeightAt(g.Site.Centre.X, g.Site.Centre.Z) };
-        int n = g.Alive < 0 ? (Towns.Sites.Any(s => s.Kind == "town" && s.Centre.DistanceTo(c) < 1500) ? 4 : 3) : g.Alive;
-        g.Alive = n;
+        int n = g.Alive;
         for (int k = 0; k < n; k++)
         {
             var at = c + new Vector3(MathF.Cos(k * 2.1f) * (k == 0 ? 2.5f : 6), 0, MathF.Sin(k * 2.1f) * (k == 0 ? 2.5f : 6));

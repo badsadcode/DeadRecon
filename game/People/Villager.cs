@@ -536,11 +536,13 @@ public partial class Villager : CharacterBody3D, IDamageable
             _bubble.Visible = false;
             if (squashed) Support.Change(Site, -10, "a villager was killed by a falling tree");
             else { Support.Change(Site, -40, "you killed a villager"); Support.Spread(Site, -8); }
+            DeadRecon.World.Region.VillageShaken(Site, killed: true, hurt: true);
             return;
         }
         Bark("hurt");
         _panic = 90;
         Support.Change(Site, -15, "you shot a villager");
+        DeadRecon.World.Region.VillageShaken(Site, killed: false, hurt: true);
         Plan();
     }
 

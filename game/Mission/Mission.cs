@@ -837,6 +837,7 @@ public partial class Mission : Node3D
         }
         GD.Print($"[mission] bonuses: {_bonusMade.Count}/{Mods.Bonuses.Count} ({string.Join(", ", _bonusMade)})");
         HomeBase.OperationDone();
+        DeadRecon.World.Region.OperationEnded(true, OperationName, -1);
         ShowPanel();
     }
 
@@ -846,6 +847,7 @@ public partial class Mission : Node3D
         OperationSave.Clear();
         _failWhy = why;
         GD.Print($"[mission] failed: {why}");
+        DeadRecon.World.Region.OperationEnded(false, OperationName, -1);
         ShowPanel();
     }
 
