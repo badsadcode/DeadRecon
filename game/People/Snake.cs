@@ -60,7 +60,7 @@ public partial class Snake : Node3D, IDamageable
         _tongue.Position = new Vector3(0, 0, Def.Radius * .4f);
         _tongue.Visible = false;
         // Collision along the body (bullets, and you can't walk through a python).
-        var body = new SnakeBody { Owner2 = this, CollisionLayer = 2, CollisionMask = 0 };   // actors
+        var body = new SnakeBody { Owner2 = this, CollisionLayer = 8, CollisionMask = 0 };   // (see AnimalBody: hittable, not solid to people)
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(Def.Radius * 4, Def.Radius * 2.4f, Def.Length * .7f) }, Position = new Vector3(0, Def.Radius, -Def.Length * .35f) });
         AddChild(body);
         _voice = new AudioStreamPlayer3D { UnitSize = 3, MaxDistance = 25, Bus = "Effects", VolumeDb = -2, Position = new Vector3(0, .2f, 0) };

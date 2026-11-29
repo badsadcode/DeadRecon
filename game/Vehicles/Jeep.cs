@@ -50,8 +50,8 @@ public partial class Jeep : VehicleBody3D
                 Position = new Vector3(x, .42f, z), UseAsSteering = front, UseAsTraction = true,
                 // (Godot's guide: damping ~0.3 compression / 0.5 relaxation for a normal car; the old 0.9/1.3 was so
                 // overdamped the wheels skittered over every bump. Less grip: a hard turn slides instead of rolling.)
-                WheelRadius = .38f, WheelRestLength = .2f, SuspensionTravel = .25f, SuspensionStiffness = 55, SuspensionMaxForce = 12000,
-                DampingCompression = .35f, DampingRelaxation = .55f, WheelFrictionSlip = front ? 1.55f : 1.4f, WheelRollInfluence = .04f,
+                WheelRadius = .38f, WheelRestLength = .2f, SuspensionTravel = .25f, SuspensionStiffness = 60, SuspensionMaxForce = 12000,
+                DampingCompression = .48f, DampingRelaxation = .72f,   // (Tom: "a tiny bit too bouncy") WheelFrictionSlip = front ? 1.55f : 1.4f, WheelRollInfluence = .04f,
             };
             var tyre = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = .38f, BottomRadius = .38f, Height = .26f, RadialSegments = 14 }, MaterialOverride = Mat(.08f, .08f, .07f, .95f) };
             tyre.RotationDegrees = new Vector3(0, 0, 90);
@@ -327,9 +327,12 @@ public partial class Jeep : VehicleBody3D
     /// <summary>A hard stop (a tree, a rock, a wall): the driver feels it, and it's heard.</summary>
     private void Crash(float dt)
     {
-        float lost = (_lastVel - LinearVelocity).Length();
+        // Only a sideways/forward stop counts (a tree, a wall): landing after a bump changes the vertical speed, and
+        // that was being read as a crash and hurting you on every bounce.
+        var flatLast = _lastVel with { Y = 0 }; var flatNow = LinearVelocity with { Y = 0 };
+        float lost = flatLast.Length() - flatNow.Length();
         _lastVel = LinearVelocity;
-        if (lost < 6 || Driving != this) return;
+        if (lost < 7 || Driving != this) return;
         Player.TakeHit(Math.Min(45, (lost - 6) * 5), Player.Chest, Player.Chest);
         DeadRecon.UI.Hud.Toast(lost > 12 ? "The tree wins. The tree always wins." : "Ouch. That was solid.");
         Hearing.Make(GlobalPosition, 60, this);

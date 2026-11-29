@@ -63,7 +63,9 @@ public partial class Animal : Node3D, IDamageable
         }
         // Collision so bullets and the player hit it: a box round the model.
         var box = DeadRecon.Gear.RifleBuilder.Bounds(_model);
-        var body = new AnimalBody { Owner2 = this, CollisionLayer = 2, CollisionMask = 0 };   // actors
+        // (Layer 4: bullets and the rifle butt find it; people don't collide with it. It glides rather than walks, and a
+        // body gliding into you shoves you: Private Sausage, at your heel, was pushing Tom around.)
+        var body = new AnimalBody { Owner2 = this, CollisionLayer = 8, CollisionMask = 0 };
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size * new Vector3(.8f, .85f, .85f) }, Position = box.GetCenter() });
         AddChild(body);
         _voice = new AudioStreamPlayer3D { UnitSize = 5, MaxDistance = 70, Bus = "Effects", VolumeDb = -4, Position = new Vector3(0, box.End.Y, 0) };

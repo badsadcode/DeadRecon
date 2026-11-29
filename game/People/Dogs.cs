@@ -56,7 +56,8 @@ public partial class Animal
     private enum Dog { Idle, Alarm, Tracking, Lost }
     private Dog _dog = Dog.Idle;
     private int _trail = -1;
-    private float _barkIn, _lostFor, _growlIn = 5, _hurtFor;
+    private float _barkIn, _lostFor, _growlIn = 5, _hurtFor, _patFor;
+    private bool _fWasPet;
     private Vector3 _lastSmelt;
 
     /// <summary>How far he smells you: by how you move, more downwind, less in the rain.</summary>
@@ -173,9 +174,38 @@ public partial class Animal
         _hurtFor -= dt;
         _growlIn -= dt;
         if (Player.Dead && !Player.Down) { _speed = 0; Move(dt); return true; }
+        // You're driving: he rides shotgun, sitting on the passenger seat, ears in the wind.
+        if (Player.Seat is { } seat)
+        {
+            var b = seat.GetParent<Node3D>().GlobalTransform.Basis;
+            GlobalPosition = seat.GlobalPosition + b * new Vector3(-.8f, .1f, 0);
+            Rotation = new Vector3(0, seat.GetParent<Node3D>().Rotation.Y + MathF.PI, 0);
+            _speed = 0; _goal = GlobalPosition;
+            Play("Sit");
+            return true;
+        }
+        // Crouch down beside him: a pat on the head.
+        _patFor -= dt;
+        bool f = Input.IsPhysicalKeyPressed(Key.F) && Input.MouseMode == Input.MouseModeEnum.Captured, fPressed = f && !_fWasPet;
+        _fWasPet = f;
+        if (toPlayer < 1.8f && Player.Crouching && _patFor <= 0)
+        {
+            DeadRecon.UI.Hud.Prompt($"F   Pat {Name2}");
+            if (fPressed)
+            {
+                _patFor = 4;
+                _voice.Stream = DeadRecon.Audio.Synth.Animal("bark", 0);
+                _voice.PitchScale = 1.35f; _voice.VolumeDb = -14;
+                _voice.Play();
+                string[] lines = { "Good boy.", "Who's a good soldier? You are.", "Private Sausage accepts the pat. Morale: excellent.", "He leans into it. Then sneezes on you." };
+                DeadRecon.UI.Hud.Toast(lines[_rng.RandiRange(0, lines.Length - 1)]);
+                Face(Player.GlobalPosition, 1);
+            }
+        }
+        if (_patFor > 2) { _speed = 0; Play("Sit"); return true; }
         if (toPlayer > 90) { var at = Player.GlobalPosition + Player.GlobalTransform.Basis * new Vector3(1.5f, 0, 2.5f); GlobalPosition = at with { Y = World.HeightAt(at.X, at.Z) }; }
         // At your heel, a little behind and to the side.
-        var heel = Player.GlobalPosition + Player.GlobalTransform.Basis * new Vector3(1.2f, 0, 2.2f);
+        var heel = Player.GlobalPosition + Player.GlobalTransform.Basis * new Vector3(1.5f, 0, 2.6f);   // (a polite distance)
         float d = GlobalPosition.DistanceTo(heel);
         if (_hurtFor > 0) { }   // running off (Spook set the goal)
         else if (d > 1.2f) { _goal = heel; _speed = d > 8 ? Def.Run : d > 3 ? Def.Walk * 2.2f : Def.Walk; _restLeft = 0; }
