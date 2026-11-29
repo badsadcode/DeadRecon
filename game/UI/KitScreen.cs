@@ -539,7 +539,7 @@ public partial class KitScreen : Control
             y += 44;
         }
         UiStyle.Text(this, tx + new Vector2(0, y), "LOADED", 12, UiStyle.Dim);
-        UiStyle.Text(this, tx + new Vector2(0, y + 18), $"{Kit.Loaded} / {Kit.Capacity}   (+{Kit.Magazines} {Kit.Weapon.AmmoItem.Name.ToLower()}{(Kit.Magazines == 1 ? "" : "s")})", 15, UiStyle.Ink);
+        UiStyle.Text(this, tx + new Vector2(0, y + 18), $"{Kit.Loaded} / {Kit.Capacity}   (+{Kit.Magazines} {Kit.Weapon.AmmoItem.Name.ToLower()}{(Kit.Magazines == 1 || Kit.Weapon.AmmoItem.Name.EndsWith("s") ? "" : "s")})", 15, UiStyle.Ink);
     }
 
     private static string SlotName(Slot s) => s switch { Slot.Optic => "OPTIC", Slot.Muzzle => "MUZZLE", Slot.Side => "SIDE RAIL", _ => "UNDERBARREL" };

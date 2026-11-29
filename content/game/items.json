@@ -106,6 +106,36 @@
       "ammo": "rifle_762_box_20"
     },
     {
+      "id": "mag_pistol15",
+      "name": "15-round pistol magazine",
+      "description": "Small, flat, easy to lose in a pocket. Fifteen rounds for the service pistol.",
+      "kind": "Magazine",
+      "w": 1,
+      "h": 1,
+      "kg": 0.2,
+      "stack": 1,
+      "capacity": 15,
+      "heal": 0,
+      "slot": "None",
+      "model": "",
+      "ammo": "pistol_9_box_15"
+    },
+    {
+      "id": "rounds_357",
+      "name": "Box of revolver rounds",
+      "description": "Eighteen fat cartridges in a paper box. They go in one at a time.",
+      "kind": "Magazine",
+      "w": 1,
+      "h": 1,
+      "kg": 0.3,
+      "stack": 1,
+      "capacity": 18,
+      "heal": 0,
+      "slot": "None",
+      "model": "",
+      "ammo": "pistol_357"
+    },
+    {
       "id": "bandage",
       "name": "Field dressing",
       "description": "Press firmly. Think of something nice. Heals 35 over a few seconds (H).",

@@ -44,6 +44,9 @@ public sealed record WeaponDef(
             "res://assets/weapons/guns/BadGun_rifle_jungle_1960s_8812.glb", 320, 52, 20, false, AimSpread: .0003f, Recoil: 1.3f, ScopeFov: 15, Kg: 4.6f, GuardWeight: .3f, Family: "dmr", OpticMount: "dovetail", MuzzleMount: "thread", SideMount: "none", UnderMount: "none", StockOptic: "4x scope", Ammo: "rifle_762_box_30", Feed: "box"),
     };
 
+    /// <summary>A sidearm goes in the holster (slot 3); everything else is a long gun (slots 1 and 2).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Sidearm => Family is "pistol" or "revolver";
+
     private static Dictionary<string, WeaponDef>? _all;
     public static Dictionary<string, WeaponDef> All => _all ??= Load();
 

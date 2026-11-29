@@ -92,7 +92,49 @@ public partial class Kit : Node
     public bool Fits(Item i) => i.Def.Kind == ItemKind.Magazine && i.Def.Ammo == Weapon.Ammo;
     public int Medical => AllItems.Where(i => i.Def.Kind == ItemKind.Medical).Sum(i => i.Count);
     public int Bandages => AllItems.Where(i => i.Def == ItemDef.Bandage).Sum(i => i.Count);
-    public float Kg => AllItems.Sum(i => i.Kg) + Weapon.Kg;
+    public float Kg => AllItems.Sum(i => i.Kg) + Weapon.Kg + Slots.Where((s, i) => s != null && i != Active).Sum(s => WeaponDef.Get(s!.Loadout.Weapon).Kg);
+
+    // ================================================================= what you carry: two long guns and a sidearm
+
+    /// <summary>A gun you carry but aren't holding: what's fitted on it and the rounds in it.</summary>
+    public sealed record Carried(Loadout Loadout, int Loaded);
+    /// <summary>1 primary, 2 secondary (long guns), 3 sidearm. The one in your hands is <see cref="Active"/>; its
+    /// state is <see cref="Loadout"/> and <see cref="Loaded"/> (its slot entry is refreshed when you switch).</summary>
+    public Carried?[] Slots { get; private set; } = new Carried?[3];
+    public int Active { get; private set; }
+    public static readonly string[] SlotNames = { "PRIMARY", "SECONDARY", "SIDEARM" };
+
+    /// <summary>What's in a slot (the gun in your hands for the active one).</summary>
+    public WeaponDef? InSlot(int i) => i == Active ? Weapon : Slots[i] is { } c ? WeaponDef.Get(c.Loadout.Weapon) : null;
+
+    /// <summary>Take the gun in slot <paramref name="i"/> in hand. False if there's nothing there (or it's already there).</summary>
+    public bool Switch(int i)
+    {
+        if (i < 0 || i > 2 || i == Active || Slots[i] is not { } next) return false;
+        Slots[Active] = new Carried(Loadout, Loaded);
+        Active = i;
+        Loadout = next.Loadout; Loaded = next.Loaded; LoadedMag = Weapon.AmmoItem;
+        LightOn = false;
+        Changed?.Invoke(); LoadoutChanged?.Invoke(); Save();
+        return true;
+    }
+
+    /// <summary>The next slot with a gun in it (mouse wheel), or -1.</summary>
+    public int NextSlot(int step)
+    {
+        for (int k = 1; k < 3; k++) { int i = ((Active + step * k) % 3 + 3) % 3; if (Slots[i] != null || i == Active) return i == Active ? -1 : i; }
+        return -1;
+    }
+
+    /// <summary>Which slot a gun of this kind would go in: an empty one of its kind first, else the held one (if it's
+    /// the right kind), else the first of its kind.</summary>
+    private int SlotFor(WeaponDef w, out bool empty)
+    {
+        int[] mine = w.Sidearm ? new[] { 2 } : new[] { 0, 1 };
+        foreach (int i in mine) if (i != Active && Slots[i] == null) { empty = true; return i; }
+        empty = false;
+        return mine.Contains(Active) ? Active : mine[0];
+    }
     public bool Healing => _healLeft > 0;
 
     public override void _Ready()
@@ -144,9 +186,13 @@ public partial class Kit : Node
     {
         Vest.Items.Clear(); Pack.Items.Clear();
         Loadout = new Loadout();
+        Active = 0;
+        Slots = new Carried?[3];
+        Slots[2] = new Carried(new Loadout(Weapon: "pistol_4471"), 15);
         Loaded = 20; LoadedMag = ItemDef.Mag20;
         for (int k = 0; k < 4; k++) Vest.Place(new Item(ItemDef.Mag20));
         Vest.Place(new Item(ItemDef.Bandage, 3));
+        if (ItemDef.All.TryGetValue("mag_pistol15", out var pm)) for (int k = 0; k < 2; k++) Pack.Place(new Item(pm));
         for (int k = 0; k < 2; k++) Pack.Place(new Item(ItemDef.Mag20));
         Pack.Place(new Item(ItemDef.OpticRedDot));
         Pack.Place(new Item(ItemDef.Suppressor));
@@ -478,6 +524,19 @@ public partial class Kit : Node
         string id = (string)gun.GetMeta("weapon");
         int rounds = (int)gun.GetMeta("rounds");
         var at = gun.GlobalTransform;
+        var def = WeaponDef.Get(id);
+        int slot = SlotFor(def, out bool empty);
+        if (empty)
+        {
+            // Room for it: slung, nothing dropped (1/2/3 or the wheel to take it).
+            Slots[slot] = new Carried(new Loadout(Weapon: id), Math.Min(rounds, def.Capacity));
+            DeadRecon.Base.HomeBase.AddToArmory(id);
+            gun.QueueFree();
+            Changed?.Invoke(); Save();
+            Hud.Toast($"Took the {def.LowerName} ({slot + 1}: {SlotNames[slot].ToLower()})");
+            return;
+        }
+        if (slot != Active) Switch(slot);   // (it replaces the gun in that slot: that one goes on the ground)
         int mine = Loaded;
         string old = SwapWeapon(id, rounds);
         gun.QueueFree();
@@ -498,7 +557,7 @@ public partial class Kit : Node
     // ================================================================= keeping it
 
     private sealed record SavedItem(string Id, int Count, int Rounds, int X, int Y, bool Rot);
-    private sealed record Saved(Loadout Loadout, int Loaded, string LoadedMag, List<SavedItem> Vest, List<SavedItem> Pack);
+    private sealed record Saved(Loadout Loadout, int Loaded, string LoadedMag, List<SavedItem> Vest, List<SavedItem> Pack, List<Carried?>? Slots = null, int Active = 0);
     private const string File = "user://kit.json";
 
     public void Save()
@@ -508,7 +567,7 @@ public partial class Kit : Node
         try
         {
             using var f = FileAccess.Open(File, FileAccess.ModeFlags.Write);
-            f.StoreString(JsonSerializer.Serialize(new Saved(Loadout, Loaded, LoadedMag.Id, Of(Vest), Of(Pack))));
+            f.StoreString(JsonSerializer.Serialize(new Saved(Loadout, Loaded, LoadedMag.Id, Of(Vest), Of(Pack), Slots.ToList(), Active)));
         }
         catch (Exception e) { GD.PushWarning($"Couldn't save the kit: {e.Message}"); }
     }
@@ -523,6 +582,15 @@ public partial class Kit : Node
             if (s == null) return false;
             Loadout = s.Loadout;
             Loaded = s.Loaded;
+            Active = Math.Clamp(s.Active, 0, 2);
+            Slots = new Carried?[3];
+            if (s.Slots is { Count: 3 }) for (int i = 0; i < 3; i++) Slots[i] = i == Active ? null : s.Slots[i];
+            else
+            {
+                // A save from before slots: what you held is your primary, and you get a holster (and a pistol in it).
+                Active = WeaponDef.Get(Loadout.Weapon).Sidearm ? 2 : 0;
+                if (Active != 2) Slots[2] = new Carried(new Loadout(Weapon: "pistol_4471"), 15);
+            }
             LoadedMag = Weapon.AmmoItem;
             void Fill(Grid g, List<SavedItem> items)
             {

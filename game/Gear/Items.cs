@@ -38,6 +38,8 @@ public sealed record ItemDef(
         new("shells12", "Box of shells", "Twelve buckshot shells in a cardboard box that won't survive the rain. They go in one at a time.", ItemKind.Magazine, 1, 1, 0.5f, Capacity: 12, Ammo: "shell_12"),
         new("clip_bolt5", "6-round sniper magazine", "Five long rounds on a strip of steel. Push them in with your thumb, mind the thumb.", ItemKind.Magazine, 1, 1, 0.2f, Capacity: 6, Ammo: "rifle_762_box_6"),
         new("box_belt100", "200-round belt box", "A hundred linked rounds in a steel can. Heavy. Worth it, about four seconds at a time.", ItemKind.Magazine, 2, 2, 4.5f, Capacity: 200, Ammo: "rifle_762_belt_200"),
+        new("mag_pistol15", "15-round pistol magazine", "Small, flat, easy to lose in a pocket. Fifteen rounds for the service pistol.", ItemKind.Magazine, 1, 1, .2f, Capacity: 15, Ammo: "pistol_9_box_15"),
+        new("rounds_357", "Box of revolver rounds", "Eighteen fat cartridges in a paper box. They go in one at a time.", ItemKind.Magazine, 1, 1, .3f, Capacity: 18, Ammo: "pistol_357"),
         new("mag_dmr20", "20-round marksman magazine", "Heavier rounds for the wooden rifle. Twenty of them, each one meant.", ItemKind.Magazine, 1, 2, 0.55f, Capacity: 20, Ammo: "rifle_762_box_20"),
         new("bandage", "Field dressing", "Press firmly. Think of something nice. Heals 35 over a few seconds (H).", ItemKind.Medical, 1, 1, .1f, Stack: 5, Heal: 35),
         new("rice", "Sticky rice parcel", "Wrapped in a banana leaf by somebody's grandmother. Heals 15, and morale.", ItemKind.Medical, 1, 1, .2f, Stack: 4, Heal: 15),

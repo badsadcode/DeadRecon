@@ -83,7 +83,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -444,6 +444,7 @@ public partial class Main : Node3D
 		if (Arg("zootest", "") != "") _ = RunZooTest(Arg("zootest", ""));
 		if (Arg("calltest", "") != "") _ = RunCallTest();
 		if (Arg("poitest", "") != "") _ = RunPoiTest(Arg("poitest", ""));
+		if (Arg("slottest", "") != "") _ = RunSlotTest(Arg("slottest", ""));
 		if (Arg("snaketest", "") != "") _ = RunSnakeTest(Arg("snaketest", ""));
 		if (Arg("rocktest", "") != "") _ = RunRockTest(Arg("rocktest", ""));
 		if (Arg("resumetest", "") != "") _ = RunResumeTest(Arg("resumetest", ""));
@@ -2940,6 +2941,69 @@ public partial class Main : Node3D
 
 	/// <summary>Elephants spooked by you: how many trumpets in 20 seconds of standing among them (was ~30 a second).</summary>
 	/// <summary>Points of interest: where they went, each one up close (built, found, its cache), and the rumours.</summary>
+	/// <summary>Two long guns and a sidearm: switch with keys and the wheel, no shots during the swap, a picked-up
+	/// shotgun goes into the empty slot, a third long gun swaps with the one in hand.</summary>
+	private async Task RunSlotTest(string dir)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			async Task Shot(string name) { await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+			void Key(Godot.Key key) { Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = true }); Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = false }); }
+			void Wheel(bool down) => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = down ? MouseButton.WheelDown : MouseButton.WheelUp, Pressed = true });
+			void Click(bool down) => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down });
+			_time.Frozen = true; _time.Hour = 10.5f;
+			_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+			for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+			_walker.Invulnerable = true;
+			foreach (var g in _guards) { g.SetPhysicsProcess(false); g.SetProcess(false); }
+			var spot = _walker.GlobalPosition + new Vector3(60, 0, 60); spot.Y = _world.HeightAt(spot.X, spot.Z) + .2f; _walker.GlobalPosition = spot;
+			await Frames(30);
+			Input.MouseMode = Input.MouseModeEnum.Captured;
+			var k = _kit;
+			string Slots() => $"active {k.Active + 1} ({k.Weapon.Id}, {k.Loaded}/{k.Capacity}); 1 {k.InSlot(0)?.Id ?? "-"} 2 {k.InSlot(1)?.Id ?? "-"} 3 {k.InSlot(2)?.Id ?? "-"}; kg {k.Kg:0.0}";
+			GD.Print($"[slottest] start: {Slots()}");
+			Key(Godot.Key.Key3); await Frames(2);
+			int ammo = _weapon.Ammo;
+			Click(true); await Frames(3); Click(false);
+			GD.Print($"[slottest] pressed 3, fired straight away: shots {ammo - _weapon.Ammo} (swapping {_weapon.Swapping}); {Slots()}");
+			await Frames(60);
+			await Shot("1_pistol");
+			_weapon.ForceAim(true); await Frames(30); await Shot("2_pistol_aim"); _weapon.ForceAim(false);
+			ammo = _weapon.Ammo; Click(true); await Frames(3); Click(false); await Frames(5);
+			GD.Print($"[slottest] pistol fired after the swap: shots {ammo - _weapon.Ammo}");
+			Key(Godot.Key.Key2); await Frames(5);
+			GD.Print($"[slottest] pressed 2 (empty): {Slots()}");
+			// A shotgun on the ground: into slot 2, nothing dropped.
+			RigidBody3D Drop(string id, int rounds)
+			{
+				var body = new RigidBody3D { CollisionLayer = 1 << 2, CollisionMask = 1, Freeze = true };
+				body.SetMeta("weapon", id); body.SetMeta("rounds", rounds);
+				body.AddToGroup("dropped_weapon");
+				AddChild(body);
+				body.GlobalPosition = _walker.GlobalPosition + Vector3.Up * .3f;
+				return body;
+			}
+			k.PickUp(Drop("shotgun_5507", 7)); await Frames(5);
+			GD.Print($"[slottest] picked up a shotgun: {Slots()}; on the ground {GetTree().GetNodesInGroup("dropped_weapon").Count}");
+			Wheel(true); await Frames(5);
+			GD.Print($"[slottest] wheel down: {Slots()}");
+			Wheel(true); await Frames(5);
+			GD.Print($"[slottest] wheel down: {Slots()}");
+			await Frames(60);
+			await Shot("3_after_wheel");
+			Key(Godot.Key.Key1); await Frames(40);
+			k.PickUp(Drop("smg_3310", 23)); await Frames(10);
+			GD.Print($"[slottest] picked up an SMG with both long slots full: {Slots()}; on the ground {GetTree().GetNodesInGroup("dropped_weapon").Count}");
+			k.PickUp(Drop("revolver_1911", 6)); await Frames(10);
+			GD.Print($"[slottest] picked up a revolver: {Slots()}");
+			_kitScreen.Open(0); _kitScreen.TestShow(null, 0); await Frames(40); await Shot("4_kit"); _kitScreen.Close();
+		}
+		catch (Exception e) { GD.PrintErr($"[slottest] FAILED: {e}"); }
+		GetTree().Quit();
+	}
+
 	private async Task RunPoiTest(string dir)
 	{
 		try

@@ -83,6 +83,8 @@ public partial class Hud : Control
         QueueRedraw();
     }
 
+    private static string Short(string name) { var w = name.Split(' '); return (w.Length > 1 ? w[^1] : name).ToUpper(); }
+
     // The objective line: it shows when it changes, then fades (O keeps it up).
     private const float GoalShowFor = 8;
     private string _goalKey = "";
@@ -347,6 +349,24 @@ public partial class Hud : Control
             if (Rifle.Suppressed) tags.Add("SUPPRESSED");
             if (DeadRecon.Gear.Kit.Current is { LightOn: true } lit && Rifle.HasLight) tags.Add(lit.Loadout.Side == "side_laser" ? "LASER ON" : "LIGHT ON");
             if (tags.Count > 0) Text(right - new Vector2(300, 80), string.Join("   ", tags), 12, Amber, HorizontalAlignment.Right, 300);
+            // Your guns: 1 primary, 2 secondary, 3 sidearm (the one in your hands bright).
+            if (gunKit != null)
+            {
+                var row = new System.Collections.Generic.List<(string Text, bool On)>();
+                for (int i = 0; i < 3; i++)
+                {
+                    var g = gunKit.InSlot(i);
+                    row.Add(($"{i + 1} {(g == null ? "-" : Short(g.Name))}", i == gunKit.Active && !Player.Holstered));
+                }
+                float x = right.X;
+                for (int i = row.Count - 1; i >= 0; i--)
+                {
+                    float w = _font.GetStringSize(row[i].Text, HorizontalAlignment.Left, -1, 12).X;
+                    x -= w;
+                    Text(new Vector2(x, right.Y - 118), row[i].Text, 12, row[i].On ? Ink : new Color(Dim, .7f));
+                    x -= 16;
+                }
+            }
             if (Rifle.Reloading) Text(right - new Vector2(300, 98), "RELOADING", 16, Amber, HorizontalAlignment.Right, 300);
             else if (Rifle.Ammo == 0) Text(right - new Vector2(300, 98), mags > 0 ? "R TO RELOAD" : "OUT OF AMMO", 16, Danger, HorizontalAlignment.Right, 300);
         }

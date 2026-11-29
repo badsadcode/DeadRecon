@@ -105,10 +105,35 @@ public partial class Weapon : Node3D
 
     public override void _ExitTree() { if (Kit.Current != null) Kit.Current.LoadoutChanged -= Rebuild; }
 
+    /// <summary>1/2/3 (unless you've just picked soldiers with F1-F4: then they're orders) and the mouse wheel: change guns.</summary>
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (Input.MouseMode != Input.MouseModeEnum.Captured || Walker.Dead || Walker.Seat != null || Kit.Current is not { } kit) return;
+        if (DeadRecon.Base.Structures.Current?.Planning == true) return;
+        int want = -1;
+        if (e is InputEventKey { Pressed: true, Echo: false } k && DeadRecon.People.Squad.Current?.Picking != true)
+            want = k.PhysicalKeycode switch { Key.Key1 => 0, Key.Key2 => 1, Key.Key3 => 2, _ => -1 };
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } mb && _aim < .5f)
+            want = kit.NextSlot(mb.ButtonIndex == MouseButton.WheelDown ? 1 : -1);
+        if (want < 0) return;
+        if (want == kit.Active && Walker.Holstered) { Walker.Holstered = false; GetViewport().SetInputAsHandled(); return; }
+        if (kit.Slots[want] == null && want != kit.Active) { DeadRecon.UI.Hud.Toast($"Nothing in {want + 1} ({Kit.SlotNames[want].ToLower()})"); GetViewport().SetInputAsHandled(); return; }
+        _reload = -1;
+        if (kit.Switch(want)) { Walker.Holstered = false; _click.Play(); }
+        GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>Seconds left of putting one gun away and bringing the other up (no shooting meanwhile).</summary>
+    private float _swap;
+    private string _heldId = "";
+    public bool Swapping => _swap > 0;
+
     /// <summary>(Re)build the rifle with what's fitted now.</summary>
     private void Rebuild()
     {
         var loadout = Kit.Current?.Loadout ?? new Loadout();
+        if (_heldId != "" && _heldId != loadout.Weapon) _swap = WeaponDef.Get(loadout.Weapon).Sidearm ? .4f : .6f;
+        _heldId = loadout.Weapon;
         if (RifleBuilder.Build(loadout) is not { } r) return;
         if (_model != null && IsInstanceValid(_model)) _model.QueueFree();
         _model = r.Model;
@@ -124,6 +149,8 @@ public partial class Weapon : Node3D
         if (_magazine != null) _magazineRest = _magazine.Position;
         if (_charging != null) _chargingRest = _charging.Position;
         _adsInModel = r.Ads;
+        // A pistol is aimed at arm's length, not with your cheek on it: the eye sits well behind the sights.
+        if (WeaponDef.Get(loadout.Weapon).Sidearm) _adsInModel += new Vector3(0, -.02f, -.42f);
         _optic = RifleBuilder.Optic(loadout.Optic, WeaponDef.Get(loadout.Weapon));
         Automatic = WeaponDef.Get(loadout.Weapon).Auto;
         _handling = RifleBuilder.Handling(loadout);
@@ -163,6 +190,7 @@ public partial class Weapon : Node3D
         // Down too badly to shoot: the rifle drops out of view.
         // Slung (X), or your hands are full planning a building (the click places it; R turns it).
         bool planning = DeadRecon.Base.Structures.Current?.Planning == true;
+        _swap = Math.Max(0, _swap - (float)delta);
         bool away = Walker.Holstered || planning;
         Visible = (!Walker.Down || Walker.CanShoot) && Walker.Seat == null && !away;   // (put away while you drive)
         float dt = (float)delta;
@@ -203,7 +231,7 @@ public partial class Weapon : Node3D
         if (!trigger) Walker.FireLockedUntilRelease = false;
         bool newPull = trigger && !_triggerWasDown;
         _triggerWasDown = trigger;
-        if (captured && trigger && (Automatic || newPull) && !Walker.FireLockedUntilRelease && _cooldown <= 0 && !Reloading) Fire();
+        if (captured && trigger && (Automatic || newPull) && !Walker.FireLockedUntilRelease && _cooldown <= 0 && !Reloading && _swap <= 0) Fire();
         if (captured && Walker.Seat == null && Input.IsPhysicalKeyPressed(Key.V) && !_vWasDown && Def.Auto) { Automatic = !Automatic; _click.Play(); }
         _vWasDown = Input.IsPhysicalKeyPressed(Key.V);
         // G: hit them with it. Any gun has a butt.
@@ -247,7 +275,7 @@ public partial class Weapon : Node3D
         var bob = new Vector3(MathF.Sin(_bob) * .012f, -MathF.Abs(MathF.Cos(_bob)) * .01f, 0) * bobAmount;
         var adsOffset = -(_model.Basis * _adsInModel);              // puts SOCKET_ADS at the camera origin
         _kick = Mathf.MoveToward(_kick, 0, dt * 6);
-        Position = HipOffset.Lerp(adsOffset, ease) + bob + new Vector3(0, 0, _kick * .05f);
+        Position = HipOffset.Lerp(adsOffset, ease) + bob + new Vector3(0, 0, _kick * .05f) + Vector3.Down * (.35f * MathF.Sin(MathF.Min(1, _swap / .6f) * MathF.PI / 2));
         Rotation = new Vector3(_kick * (1 - ease * .6f) * .09f, 0, 0);
         if (_bash >= 0)
         {

@@ -109,10 +109,10 @@ public partial class OptionsPanel : PanelContainer
         ("W A S D", "move"), ("Shift", "run (Shift while scoped: hold your breath)"), ("Space", "jump"),
         ("C  /  Alt", "crouch (hold)  /  crouch (toggle)  ·  C while running: slide"), ("Q  /  E", "lean"),
         ("Left mouse", "fire"), ("Right mouse", "aim"), ("R", "reload"), ("V", "single shot / automatic"),
-        ("G", "hit them with the rifle"), ("X", "sling the rifle / take it again"),
+        ("1  2  3  /  wheel", "primary  ·  secondary  ·  sidearm"), ("G", "hit them with the rifle"), ("X", "sling the rifle / take it again"),
         ("F", "use, take, talk, search, build (hold)"), ("H", "dressing"), ("L", "weapon light / laser"),
         ("Tab", "kit, gunsmith"), ("M", "map"), ("Y", "talk log"), ("O", "objective on screen"),
-        ("F1-F3  /  F4", "pick a soldier  /  the whole squad"), ("1  2  3  4", "follow  ·  hold  ·  go there  ·  weapons free"),
+        ("F1-F3  /  F4", "pick a soldier  /  the whole squad"), ("then 1  2  3  4", "follow  ·  hold  ·  go there  ·  weapons free"),
         ("Esc", "pause and options"), ("F8  /  F9", "debug info  /  debug dump for Sage"), ("F10", "fly (debug)"),
     };
 

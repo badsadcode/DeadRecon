@@ -43,7 +43,7 @@
 > map marker after, rumours on the radio pointing at the ones you haven't found, and sometimes 2-3 soldiers resting
 > there (firebases, wrecks, shrines). Found and searched places live in region.json. Test: `--poitest=<dir>`.
 >
-> **Next, agreed with Tom:** carry two long guns plus a sidearm; big enemy camps (the garrison base); later a real
+> **Done:** two long guns plus a sidearm (Kit.Slots, 1/2/3 and the wheel; `--slottest`). **Next, agreed with Tom:** big enemy camps (the garrison base); later a real
 > city with districts (protect the neighbourhood, free the district, free the factory), Vitao growing into it first.
 
 ## The idea in one paragraph
