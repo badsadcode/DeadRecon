@@ -409,10 +409,11 @@ public partial class Mission : Node3D
     {
         var camp = new Node3D();
         AddChild(camp);
-        var canvas = Mat(.33f, .36f, .22f);
-        var wood = Mat(.36f, .27f, .17f);
-        var crate = Mat(.40f, .33f, .20f);
-        var olive = Mat(.28f, .31f, .19f, .6f);
+        // Building textures when they're there (DeadRecon.World.Surfaces), flat colours otherwise.
+        var canvas = Surfaces.Make("canvas_tent", 1.5f, Surfaces.TintFor(new Color(.33f, .36f, .22f), .75f)) ?? Mat(.33f, .36f, .22f);
+        var wood = Surfaces.Make("weathered_planks", 1.5f, new Color(1, .93f, .86f), .85f) ?? Mat(.36f, .27f, .17f);
+        var crate = Surfaces.Make("crate_slats", 1) ?? Mat(.40f, .33f, .20f);
+        var olive = Surfaces.Make("olive_paint_metal", 1, Colors.White, .6f) ?? Mat(.28f, .31f, .19f, .6f);
 
         // Three tents facing the middle.
         for (int t = 0; t < 3; t++)
@@ -531,7 +532,7 @@ public partial class Mission : Node3D
     /// <summary>A bamboo cage with a prisoner sitting in it, and a door you can pick open.</summary>
     private void BuildCage(Node3D camp)
     {
-        var bamboo = Mat(.62f, .55f, .32f);
+        var bamboo = Surfaces.Make("rough_bamboo_poles", 1.5f) ?? Mat(.62f, .55f, .32f);
         var c = IntelAt;
         float half = 1.1f, h = 1.9f;
         for (int i = 0; i < 4; i++)

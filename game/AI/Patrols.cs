@@ -58,7 +58,18 @@ public partial class Patrols : Node
         /// <summary>Its jeeps while it's real (two or more: a convoy, one behind the other).</summary>
         public List<DeadRecon.Vehicles.Jeep> Jeeps = new();
         public DeadRecon.People.Animal? Dog;
+        /// <summary>The region's act this patrol is (a supply convoy), or 0.</summary>
+        public int Act;
     }
+
+    /// <summary>Soldiers in a village for the region's act (a rice tax, an arrest, a reprisal), while you're near.</summary>
+    private sealed class Party
+    {
+        public Region.Act Act = null!;
+        public readonly List<Guard> Guards = new();
+        public bool Leaving;
+    }
+    private readonly Dictionary<int, Party> _parties = new();
 
     private readonly Dictionary<int, Garrison> _garrisons = new();
     private readonly List<Patrol> _patrols = new();
@@ -67,7 +78,7 @@ public partial class Patrols : Node
     private readonly List<float> _reinforcements = new();   // seconds until each replacement patrol sets off
 
     public int RealPatrols => _patrols.Count(p => p.Real);
-    public IEnumerable<Guard> PatrolGuards => _patrols.SelectMany(p => p.Guards);
+    public IEnumerable<Guard> PatrolGuards => _patrols.SelectMany(p => p.Guards).Concat(_parties.Values.SelectMany(p => p.Guards));
     public bool IsCleared(int site) => _garrisons.TryGetValue(site, out var g) && g.Cleared;
 
     public override void _Ready()
@@ -182,6 +193,7 @@ public partial class Patrols : Node
                 p.Dog = null;
             }
         }
+        Acts(me);
         // A lost patrol is replaced about four minutes later, somewhere you aren't.
         for (int k = _reinforcements.Count - 1; k >= 0; k--)
         {
@@ -189,6 +201,99 @@ public partial class Patrols : Node
             if (_reinforcements[k] <= 0) { _reinforcements.RemoveAt(k); NewPatrol(me); }
         }
     }
+
+    // ================================================================= the region's acts, real near you
+
+    private void Acts(Vector3 me)
+    {
+        // Village acts: a party of soldiers in the village while it lasts.
+        foreach (var act in Region.Active.Where(a => a.Kind != Region.ActKind.Convoy))
+        {
+            if (_parties.ContainsKey(act.Id) || act.Site >= Towns.Sites.Count) continue;
+            var site = Towns.Sites[act.Site];
+            if (Flat(site.Centre - me) < SpawnDistance) Arrive(act, site);
+        }
+        foreach (var (id, party) in _parties.ToList())
+        {
+            var alive = party.Guards.Where(x => IsInstanceValid(x) && x.State != Guard.Mood.Dead).ToList();
+            var site = Towns.Sites[party.Act.Site];
+            float d = Flat(site.Centre - me);
+            if (alive.Count == 0 && party.Act.State == Region.ActState.Active)
+            {
+                Region.Foil(id);
+                Hud.Toast(party.Act.Kind switch
+                {
+                    Region.ActKind.Tax => $"The rice stays in {site.Name}",
+                    Region.ActKind.Arrest => $"Nobody is taken from {site.Name} today",
+                    _ => $"{site.Name} is safe, for now",
+                });
+            }
+            // Done (or you left them to it): the men walk back toward their checkpoint and vanish once you've gone.
+            if (party.Act.State != Region.ActState.Active && !party.Leaving)
+            {
+                party.Leaving = true;
+                var back = party.Act.From >= 0 ? Towns.Sites[party.Act.From].Centre : site.Centre + new Vector3(300, 0, 0);
+                foreach (var g in alive) { g.Home = back with { Y = World.HeightAt(back.X, back.Z) }; g.PatrolMin = 4; g.PatrolMax = 10; }
+            }
+            bool calm = alive.All(x => x.State is Guard.Mood.Patrol);
+            if ((d > FreeDistance && calm) || (party.Leaving && alive.Count == 0 && d > FreeDistance) || (party.Leaving && calm && alive.All(x => Flat(x.GlobalPosition - me) > 160)))
+            {
+                party.Act.Men = alive.Count;
+                foreach (var x in party.Guards) if (IsInstanceValid(x)) Despawn(x);
+                _parties.Remove(id);
+            }
+        }
+
+        // Convoys: a jeep on a road by the checkpoint (the patrol machinery does the rest).
+        foreach (var act in Region.Active.Where(a => a.Kind == Region.ActKind.Convoy))
+        {
+            if (_patrols.Any(p => p.Act == act.Id) || act.Site >= Towns.Sites.Count) continue;
+            var cp = Towns.Sites[act.Site];
+            var road = Towns.Roads.Where(r => r.Points.Length > 25 && r.Points.Any(q => Flat(q - cp.Centre) < 120)).OrderBy(_ => _rng.Randi()).FirstOrDefault();
+            if (road == null) continue;
+            var route = new List<Vector3>();
+            for (int k = 0; k < road.Points.Length; k += 4) route.Add(road.Points[k]);
+            if (route[^1] != road.Points[^1]) route.Add(road.Points[^1]);
+            // From the far end of the road, toward the checkpoint.
+            bool fromEnd = Flat(route[0] - cp.Centre) < Flat(route[^1] - cp.Centre);
+            _patrols.Add(new Patrol { Route = route, At = fromEnd ? route.Count - 1 : 0, Back = fromEnd, Size = act.Men + 1, Motor = true, Act = act.Id });
+        }
+        foreach (var p in _patrols.Where(p => p.Act != 0).ToList())
+        {
+            var act = Region.Acts.FirstOrDefault(a => a.Id == p.Act);
+            if (act == null || act.State != Region.ActState.Active)
+            {
+                if (!p.Real) _patrols.Remove(p);   // arrived (or stopped): off the road
+                else p.Act = 0;                     // real: they drive on as an ordinary patrol
+                continue;
+            }
+            if (p.Real && (p.Guards.All(x => !IsInstanceValid(x) || x.State == Guard.Mood.Dead) || p.Jeeps.Count > 0 && p.Jeeps.All(j => !IsInstanceValid(j) || j.Wrecked)))
+            {
+                Region.Foil(act.Id);
+                Hud.Toast($"The jeep for {Towns.Sites[act.Site].Name} won't get there");
+                p.Act = 0;
+            }
+        }
+    }
+
+    /// <summary>Soldiers arrive at the village for the act: a few walking about the houses, one by the well.</summary>
+    private void Arrive(Region.Act act, Settlements.Site site)
+    {
+        var party = new Party { Act = act };
+        var c = site.Centre with { Y = World.HeightAt(site.Centre.X, site.Centre.Z) };
+        int n = Math.Max(1, act.Men);
+        for (int k = 0; k < n; k++)
+        {
+            float a = k * 2.4f + act.Id;
+            var at = c + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * (k == 0 ? 4 : 9 + k * 2);
+            party.Guards.Add(Spawn(at, k == 0, x => { x.PatrolMin = 5; x.PatrolMax = Math.Max(10, site.Radius * .7f); }));
+        }
+        _parties[act.Id] = party;
+        GD.Print($"[patrols] {act.Kind} party of {n} in {site.Name} (act #{act.Id})");
+    }
+
+    /// <summary>Tests: the soldiers of an act, if they're in the world.</summary>
+    public IReadOnlyList<Guard> PartyOf(int act) => _parties.TryGetValue(act, out var p) ? p.Guards : Array.Empty<Guard>();
 
     /// <summary>Put men at a checkpoint: a sentry at the barrier, the rest walking about.</summary>
     private void Man(Garrison g)

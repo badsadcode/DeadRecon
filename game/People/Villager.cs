@@ -140,7 +140,10 @@ public partial class Villager : CharacterBody3D, IDamageable
             if (Home?.Under is { } under) Go("shelter", under + Jitter(.8f), "shelter", 2.6f);
             else Go("shelter", HomeDoor(), "indoors", 2.6f);
         }
-        else if (hour < 5.5f || hour >= 21) Go("sleep", HomeDoor(), "indoors", 1.3f);
+        else if (DeadRecon.World.Region.ActAt(Site) is { Kind: DeadRecon.World.Region.ActKind.Arrest or DeadRecon.World.Region.ActKind.Reprisal } && Job != Role.Headman)
+            Go("hiding", HomeDoor(), "indoors", 2.4f);
+        else if (hour < 5.5f || hour >= 21 || (hour >= 18 && DeadRecon.World.Region.MoodAt(Site) is DeadRecon.World.Region.Mood.Frightened))
+            Go("sleep", HomeDoor(), "indoors", 1.3f);
         else if (hour < 7) Go("morning", Layout.Well is { } w && Seed % 2 == 0 && was != "morning-fire" ? w + Jitter(1.6f) : Seat, Layout.Well != null && Seed % 2 == 0 ? "stand" : "sit", 1.3f);
         else if (hour < 11 || (hour >= 13 && hour < 17.5f)) Work();
         else if (hour < 13) Go("lunch", Seat, "sit", 1.3f);

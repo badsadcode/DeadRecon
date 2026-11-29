@@ -14,7 +14,17 @@
 > re-mans it with two men after 48 game hours (never while you're within 700 m) and tops it up a man a day. Villagers
 > shot or killed, gunfire, and operations won or lost feed moods and standing. You see it on **radio page 5,
 > VALLEY**, in radio rumours, in the headman's news, and as "while you slept" notes. Test: `--regiontest=<dir>`.
-> Instead of a debug page on F8, the Valley page is the window. Next: step 2, the army's acts.
+> Instead of a debug page on F8, the Valley page is the window.
+>
+> **Step 2 (the army's acts) is in too.** The Garrison thinks once an hour: a **rice tax** when it's hungry (about
+> every 30 game hours, by day; announced an hour ahead as a rumour), an **arrest** now and then (more when a
+> checkpoint is on alert; the prisoner is kept at the checkpoint, ready for step 3's rescues), a **reprisal** 6-18 h
+> after you clear a checkpoint (60%) or foil a tax (50%) or an arrest (40%): a house burnt (a smoking ruin the first
+> day), stores and support down. Empty or short checkpoints are re-manned by **convoys** (a jeep on the road you can
+> hit). Off-screen it all resolves by itself; within 380 m it's real: soldiers in the village (villagers hide during
+> arrests and reprisals), the jeep on the road. Kill the party and it's foiled: the village celebrates and likes you
+> more, the Garrison likes you less, and may come back angrier. The Valley page shows what's happening **now**, and
+> checkpoints show their prisoners. Test: `--acttest=<dir>`. Next: step 3, operations from events.
 
 ## The idea in one paragraph
 

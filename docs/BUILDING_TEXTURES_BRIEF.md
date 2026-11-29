@@ -3,6 +3,9 @@
 *For whoever paints the surfaces (Codex, a human, a future Sage). Written from the code on 29 Nov 2026: every
 surface below is one the game draws today. Tom has the final say on look.*
 
+> **Status, 30 Nov 2026:** all 16 came back from Codex and are in `assets/textures/buildings/`, wired through
+> `game/World/Surfaces.cs` (villages, enemy camps, your home camp). The two overlays (grime, moss) aren't used yet.
+
 Dead Recon's villages, checkpoints, watchtowers, enemy camps and your home camp are all built in code from boxes,
 prisms and cylinders. Right now they wear small procedural stand-ins (64–128 px patterns made in
 `game/World/Villages.cs`) or plain colours. This brief asks for real, tileable surface textures to replace them.

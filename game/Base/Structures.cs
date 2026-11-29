@@ -249,7 +249,24 @@ public partial class Structures : Node3D
 
     // ================================================================= the models
 
-    private static StandardMaterial3D M(Color c, float rough = .9f) => new() { AlbedoColor = c, Roughness = rough, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+    /// <summary>A piece's material: the building texture for what it's made of (picked by its colour, below), or the
+    /// flat colour if that texture isn't there. Alpha so the placement ghost can fade it.</summary>
+    private static StandardMaterial3D M(Color c, float rough = .9f)
+    {
+        var made = c switch
+        {
+            _ when c.IsEqualApprox(Wood) => Surfaces.Make("weathered_planks", 1.5f, new Color(1, .93f, .86f), rough, alpha: true),
+            _ when c.IsEqualApprox(Canvas) => Surfaces.Make("canvas_tent", 1.5f, Surfaces.TintFor(c, .75f), rough, alpha: true),
+            _ when c.IsEqualApprox(Sand) => Surfaces.Make("burlap_sandbag", .5f, Colors.White, rough, alpha: true),
+            _ when c.IsEqualApprox(Tin) => Surfaces.Make("corrugated_tin", 1.5f, Colors.White, .55f, .45f, alpha: true),
+            _ when c.IsEqualApprox(Stone) => Surfaces.Make("fieldstone", 1, Colors.White, rough, alpha: true),
+            _ when c.IsEqualApprox(OliveBox) => Surfaces.Make("olive_paint_metal", 1, Colors.White, .6f, alpha: true),
+            _ => null,
+        };
+        return made ?? new() { AlbedoColor = c, Roughness = rough, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+    }
+    private static readonly Color Wood = new(.36f, .27f, .17f), Canvas = new(.30f, .34f, .22f), Sand = new(.52f, .48f, .36f),
+        Tin = new(.5f, .5f, .48f), Stone = new(.42f, .41f, .38f), OliveBox = new(.28f, .31f, .19f);
 
     private Node3D Make(BuildingDef def, bool ghost)
     {
@@ -261,7 +278,7 @@ public partial class Structures : Node3D
             root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = M(c), Position = at, Rotation = new Vector3(0, yaw, 0) });
             if (solid) body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = at, Rotation = new Vector3(0, yaw, 0) });
         }
-        var wood = new Color(.36f, .27f, .17f); var canvas = new Color(.30f, .34f, .22f); var sand = new Color(.52f, .48f, .36f);
+        var wood = Wood; var canvas = Canvas; var sand = Sand;
         switch (def.Kind)
         {
             case "tent":

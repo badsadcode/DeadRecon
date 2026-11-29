@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -270,7 +270,7 @@ public partial class Main : Node3D
 		AddChild(_life);
 		AddChild(new DeadRecon.People.JobBoard { Towns = _towns, Player = _walker, World = _world, Life = _life, SpawnGuard = _life.SpawnGuard });
 		// Checkpoint garrisons and road patrols. Off in scripted tests (they'd wander into them), except their own.
-		if (!testing || Arg("patroltest", "") != "" || Arg("jobtest", "") != "")
+		if (!testing || Arg("patroltest", "") != "" || Arg("jobtest", "") != "" || Arg("acttest", "") != "")
 		{
 			_patrols = new DeadRecon.AI.Patrols
 			{
@@ -434,6 +434,7 @@ public partial class Main : Node3D
 		if (Arg("jeep2test", "") != "") _ = RunJeep2Test(Arg("jeep2test", ""));
 		if (Arg("talktest", "") != "") _ = RunTalkTest(Arg("talktest", ""));
 		if (Arg("regiontest", "") != "") _ = RunRegionTest(Arg("regiontest", ""));
+		if (Arg("acttest", "") != "") _ = RunActTest(Arg("acttest", ""));
 		if (Arg("uitest", "") != "") _ = RunUiTest(Arg("uitest", ""));
 		if (Arg("convoytest", "") != "") _ = RunConvoyTest(Arg("convoytest", ""), Arg("spotted", "") != "");
 		string sbTest = Arg("squadbasetest", "");
@@ -1685,6 +1686,98 @@ public partial class Main : Node3D
 	/// <summary>The painted interface (assets/ui): every screen once, for a look.</summary>
 	/// <summary>The region core (docs/LIVING_WORLD_PLAN.md, step 1): a checkpoint cleared stays cleared, moods wear
 	/// off, the army comes back after two days, a short garrison fills up, and it all survives a save and load.</summary>
+	/// <summary>Living world step 2: the Garrison's acts. A rice tax you stop (soldiers in the village, killed: the
+	/// rice stays), an arrest off-screen (a prisoner at the checkpoint), a reprisal you let happen (a burnt house), a
+	/// convoy that re-mans an empty checkpoint, and the Garrison planning a tax by itself.</summary>
+	private async Task RunActTest(string dir)
+	{
+		Directory.CreateDirectory(dir);
+		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		async Task Shot(string name) { await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+		string file = Path.Combine(dir, "region_test.json");
+		if (File.Exists(file)) File.Delete(file);
+		DeadRecon.World.Region.TestFile = file;
+		DeadRecon.World.Region.Load(_world.Name, _towns);
+		_walker.Invulnerable = true;
+		_time.Frozen = true; _time.Hour = 9.1f;
+		_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+		for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+		await Frames(10);
+		var me = _walker.GlobalPosition;
+		float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
+		var villages = _towns.Sites.Where(s => s.IsSettlement && s.Kind != "town").OrderBy(s => Flat(s.Centre - me)).ToList();
+		var home = villages[0];
+		var outposts = _towns.Sites.Where(s => s.Kind == "outpost").ToList();
+		Settlements.Site NearestCp(Vector3 at) => outposts.OrderBy(s => Flat(s.Centre - at)).First();
+		async Task Hours(int n) { for (int k = 0; k < n; k++) { _time.Hour = ((int)_time.Hour + 1) % 24 + .1f; await Frames(3); } }
+		string Place(Settlements.Site s) { var p = DeadRecon.World.Region.At(s.Index)!; return $"{s.Name}: mood {p.Mood} ({p.Why}), supplies {p.Supplies:0}, men {p.Men}, prisoners [{string.Join(", ", p.Prisoners)}], burnt {p.Burnt.Count}, support {DeadRecon.People.Support.Get(s.Index):0}"; }
+		void Kill(System.Collections.Generic.IEnumerable<Guard> men) { foreach (var g in men.ToList()) if (IsInstanceValid(g)) g.TakeHit(1000, g.GlobalPosition + Vector3.Up, g.GlobalPosition + new Vector3(10, 1, 0)); }
+		GD.Print($"[acttest] near {home.Name} ({Flat(home.Centre - me):0} m): {Place(home)}");
+
+		// 1. A rice tax in the village you're standing near: soldiers come; you kill them; the rice stays.
+		_walker.GlobalPosition = home.Centre with { Y = _world.HeightAt(home.Centre.X, home.Centre.Z) + 1 } + new Vector3(25, 0, 25);
+		await Frames(60);
+		var tax = DeadRecon.World.Region.TestPlan(DeadRecon.World.Region.ActKind.Tax, home.Index, NearestCp(home.Centre).Index, 3, 3);
+		DeadRecon.World.Region.TestRunActs();
+		System.Collections.Generic.IReadOnlyList<Guard> party = Array.Empty<Guard>();
+		for (int f = 0; f < 120 && party.Count == 0; f++) { await Frames(2); party = _patrols!.PartyOf(tax.Id); }
+		GD.Print($"[acttest] tax #{tax.Id} {tax.State}: party of {party.Count} in {home.Name}");
+		await Frames(90);
+		{ var dh = home.Centre - _walker.GlobalPosition; _walker.Look(Mathf.RadToDeg(MathF.Atan2(-dh.X, -dh.Z)), -4); }
+		await Shot("1_tax_party");
+		GD.Print($"[acttest] during the tax: {Place(home)}");
+		Kill(party);
+		for (int f = 0; f < 60 && tax.State == DeadRecon.World.Region.ActState.Active; f++) await Frames(2);
+		GD.Print($"[acttest] after the party died: tax {tax.State}; {Place(home)}");
+		GD.Print($"[acttest] Garrison {DeadRecon.World.Region.Standing(DeadRecon.World.Region.Side.Garrison):0} ({DeadRecon.World.Region.StandingWhy(DeadRecon.World.Region.Side.Garrison)})");
+
+		// 2. An arrest somewhere far away: it just happens.
+		var far = villages.Last();
+		var arrest = DeadRecon.World.Region.TestPlan(DeadRecon.World.Region.ActKind.Arrest, far.Index, NearestCp(far.Centre).Index, 2, 3, "Young Kiet");
+		await Hours(3);
+		GD.Print($"[acttest] arrest #{arrest.Id} {arrest.State}: {Place(far)} | {Place(NearestCp(far.Centre))}");
+
+		// 3. A reprisal on the village you're in, and you let it happen.
+		var rep = DeadRecon.World.Region.TestPlan(DeadRecon.World.Region.ActKind.Reprisal, home.Index, NearestCp(home.Centre).Index, 2, 5);
+		DeadRecon.World.Region.TestRunActs();
+		for (int f = 0; f < 120 && _patrols!.PartyOf(rep.Id).Count == 0; f++) await Frames(2);
+		await Frames(200);
+		int hiding = _life.PeopleOf(home.Index).Count(v => v.Activity == "hiding");
+		GD.Print($"[acttest] reprisal #{rep.Id}: party {_patrols!.PartyOf(rep.Id).Count}, villagers hiding {hiding}/{_life.PeopleOf(home.Index).Count()}");
+		await Hours(3);
+		GD.Print($"[acttest] reprisal {rep.State}: {Place(home)}");
+		_villages.Rebuild(home.Index);
+		await Frames(30);
+		var burnt = DeadRecon.World.Region.At(home.Index)!.Burnt[0];
+		GD.Print($"[acttest] burnt house #{burnt.House} at {Villages.LastRuin}");
+		_time.Hour = 15.1f; await Frames(3);
+		if (Villages.LastRuin is { } ruin)
+		{
+			var eye = ruin + new Vector3(9, 0, 7); eye.Y = _world.HeightAt(eye.X, eye.Z) + 1;
+			_walker.GlobalPosition = eye; await Frames(30);
+			var dr = ruin - eye; _walker.Look(Mathf.RadToDeg(MathF.Atan2(-dr.X, -dr.Z)), -8); await Frames(20);
+			await Shot("2_burnt_house");
+		}
+		var mid = home.Centre + new Vector3(-14, 0, 10); mid.Y = _world.HeightAt(mid.X, mid.Z) + 1;
+		_walker.GlobalPosition = mid; await Frames(30);
+		var dm = home.Centre - mid; _walker.Look(Mathf.RadToDeg(MathF.Atan2(-dm.X, -dm.Z)), -4); await Frames(20);
+		await Shot("2b_village_textures");
+
+		// 4. An empty checkpoint gets its men back by jeep after two days.
+		var cp = outposts.OrderByDescending(s => Flat(s.Centre - me)).First();
+		DeadRecon.World.Region.CheckpointCleared(cp.Index);
+		await Hours(50);
+		var convoy = DeadRecon.World.Region.Acts.FirstOrDefault(a => a.Kind == DeadRecon.World.Region.ActKind.Convoy && a.Site == cp.Index);
+		GD.Print($"[acttest] convoy to {cp.Name}: {convoy?.State}, {Place(cp)}");
+
+		foreach (var a in DeadRecon.World.Region.Acts) GD.Print($"[acttest] act #{a.Id} {a.Kind} at {_towns.Sites[a.Site].Name}: {a.State} (start {a.Start}, {a.Hours} h, {a.Men} men {a.Detail})");
+		foreach (var n in DeadRecon.World.Region.History) GD.Print($"[acttest] log  {DeadRecon.World.Region.Clock(n)}  {n.Text}");
+		var radio = DeadRecon.Base.RadioScreen.Current!;
+		radio.Open(4); await Shot("3_valley"); radio.Close();
+		DeadRecon.World.Region.TestFile = null;
+		GetTree().Quit();
+	}
+
 	private async Task RunRegionTest(string dir)
 	{
 		Directory.CreateDirectory(dir);

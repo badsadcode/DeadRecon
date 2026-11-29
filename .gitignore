@@ -14,6 +14,10 @@ obj/
 /assets/*
 # ...except the interface art (small, and the screens use it)
 !/assets/ui/
+# ...and the building textures (docs/BUILDING_TEXTURES_BRIEF.md)
+!/assets/textures/
+/assets/textures/*
+!/assets/textures/buildings/
 
 # Sound previews exported by --soundtest
 /tools/sounds/

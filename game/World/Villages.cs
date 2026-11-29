@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace DeadRecon.World;
@@ -45,6 +46,16 @@ public partial class Villages : Node3D
     private SiteLayout _layout = new();
     private object? _ladderOwner;
     public SiteLayout? LayoutOf(int site) => _built.TryGetValue(site, out var b) ? b.Layout : null;
+
+    /// <summary>Build a site again on the next pass (its marks changed: a burnt house). Tests.</summary>
+    public void Rebuild(int site)
+    {
+        if (!_built.TryGetValue(site, out var b)) return;
+        foreach (int owner in b.Plants) Foliage.Remove(owner);
+        Ladders.RemoveOwner(b);
+        b.Root.QueueFree();
+        _built.Remove(site);
+    }
     private double _since = 1;
     private Settlements.Site? _inside;
 
@@ -53,7 +64,7 @@ public partial class Villages : Node3D
     public int BuiltCount => _built.Count;
 
     private StandardMaterial3D _wood = null!, _bamboo = null!, _thatch = null!, _stone = null!, _sandbag = null!, _tin = null!,
-                               _mat = null!, _clay = null!, _red = null!, _white = null!;
+                               _mat = null!, _clay = null!, _red = null!, _white = null!, _charred = null!;
     private StandardMaterial3D[] _cloth = Array.Empty<StandardMaterial3D>();
     private StandardMaterial3D _soil = null!;
     private ShaderMaterial _paddyWater = null!, _riceYoung = null!, _riceMature = null!, _wheatRipe = null!, _wheatGreen = null!;
@@ -68,16 +79,24 @@ public partial class Villages : Node3D
             TreeScatter.RegisterWet(m);
             return m;
         }
-        _wood = M(new Color(.42f, .30f, .20f), .85f, Grain(), .9f);
-        _bamboo = M(new Color(.95f, .86f, .66f), .9f, Weave(), 1.3f);
-        _thatch = M(new Color(.86f, .74f, .52f), .95f, Thatch(), .75f);
-        _stone = M(new Color(.46f, .45f, .41f), .95f);
-        _sandbag = M(new Color(.52f, .48f, .36f), .97f, Weave(), 2.5f);
-        _tin = M(new Color(.50f, .50f, .48f), .55f, Rust(), .5f, .45f);
-        _mat = M(new Color(.62f, .50f, .30f), .95f, Weave(), 2.2f);
-        _clay = M(new Color(.55f, .30f, .18f), .8f);
-        _red = M(new Color(.62f, .12f, .10f), .7f);
-        _white = M(new Color(.85f, .84f, .80f), .7f);
+        // Codex's building textures when they're there (Surfaces; metres per tile), else the little procedural ones.
+        StandardMaterial3D T(string file, float metres, Color tint, float rough, Func<StandardMaterial3D> old, float metal = 0)
+        {
+            if (Surfaces.Make(file, metres, tint, rough, metal) is not { } m) return old();
+            TreeScatter.RegisterWet(m);
+            return m;
+        }
+        _wood = T("weathered_planks", 1.5f, new Color(1, .93f, .86f), .85f, () => M(new Color(.42f, .30f, .20f), .85f, Grain(), .9f));
+        _bamboo = T("woven_bamboo_wall", 1, Colors.White, .9f, () => M(new Color(.95f, .86f, .66f), .9f, Weave(), 1.3f));
+        _thatch = T("thatch_roof", 2, Colors.White, .95f, () => M(new Color(.86f, .74f, .52f), .95f, Thatch(), .75f));
+        _stone = T("fieldstone", 1, Colors.White, .95f, () => M(new Color(.46f, .45f, .41f), .95f));
+        _sandbag = T("burlap_sandbag", .5f, Colors.White, .97f, () => M(new Color(.52f, .48f, .36f), .97f, Weave(), 2.5f));
+        _tin = T("corrugated_tin", 1.5f, Colors.White, .55f, () => M(new Color(.50f, .50f, .48f), .55f, Rust(), .5f, .45f), .45f);
+        _mat = T("woven_floor_mat", 1, Colors.White, .95f, () => M(new Color(.62f, .50f, .30f), .95f, Weave(), 2.2f));
+        _clay = T("fired_clay", .5f, Colors.White, .8f, () => M(new Color(.55f, .30f, .18f), .8f));
+        _red = T("painted_wood", 1, Surfaces.TintFor(new Color(.62f, .12f, .10f)), .7f, () => M(new Color(.62f, .12f, .10f), .7f));
+        _white = T("painted_wood", 1, Colors.White, .7f, () => M(new Color(.85f, .84f, .80f), .7f));
+        _charred = T("weathered_planks", 1.5f, new Color(.22f, .19f, .17f), .95f, () => M(new Color(.16f, .14f, .13f), .95f, Grain(), .9f));
         _soil = M(new Color(.62f, .55f, .40f), .95f, Tex(64, (x, y) => H(x / 2, y / 2, 11) * .5f + H(x / 7, y / 7, 12) * .5f,
                   new Color(.22f, .19f, .12f), new Color(.55f, .50f, .34f)), 1.1f);
         _paddyWater = new ShaderMaterial { Shader = GD.Load<Shader>("res://game/World/paddy.gdshader") };
@@ -93,11 +112,8 @@ public partial class Villages : Node3D
         _wheatGreen = Crop(new Color(.20f, .29f, .09f), new Color(.58f, .66f, .28f), .9f);
         _riceTuft = Tuft(7, .72f, .16f, .022f, ears: false, 1);
         _wheatTuft = Tuft(6, 1.0f, .1f, .018f, ears: true, 2);
-        _cloth = new[]
-        {
-            M(new Color(.62f, .20f, .16f), .9f), M(new Color(.20f, .32f, .55f), .9f), M(new Color(.85f, .80f, .66f), .9f),
-            M(new Color(.32f, .45f, .25f), .9f), M(new Color(.75f, .55f, .18f), .9f),
-        };
+        _cloth = new[] { new Color(.62f, .20f, .16f), new Color(.20f, .32f, .55f), new Color(.85f, .80f, .66f), new Color(.32f, .45f, .25f), new Color(.75f, .55f, .18f) }
+            .Select(c => T("cotton_cloth", .5f, Surfaces.TintFor(c, .85f), .9f, () => M(c, .9f))).ToArray();
     }
 
     public override void _Process(double delta)
@@ -261,6 +277,13 @@ public partial class Villages : Node3D
             }
             if (!ok) continue;
             taken.Add((new Vector2(centre.X, centre.Z), extent));
+            // The army burnt this one (the region remembers which): a black ruin, still smoking the first day.
+            if (Region.At(site.Index)?.Burnt.Find(x => x.House == placed) is { } burn)
+            {
+                Ruin(kit, b, at, yaw, w, d, smoking: Region.Now - burn.At < 24);
+                placed++;
+                continue;
+            }
             Vector3? lamp = stilt ? StiltHouse(kit, at, yaw, w, d, rng) : GroundHut(kit, at, yaw, w, d, rng, _thatch, _bamboo);
             if (lamp is { } l && lamps < 4 && rng.Randf() < .6f)
             {
@@ -276,6 +299,59 @@ public partial class Villages : Node3D
     }
 
     private Vector3 Ground(Vector3 p) => new(p.X, World.HeightAt(p.X, p.Z), p.Z);
+
+    /// <summary>What's left of a burnt house: black stumps, a fallen beam or two, a heap of ash and roof.</summary>
+    /// <summary>Where the last ruin was built (tests look at it).</summary>
+    public static Vector3? LastRuin { get; private set; }
+
+    private void Ruin(Kit k, Built b, Vector3 at, float yaw, float w, float d, bool smoking)
+    {
+        LastRuin = Ground(at);
+        var basis = new Basis(Vector3.Up, yaw);
+        Vector3 P(float lx, float lz, float up) { var q = at + basis * new Vector3(lx, 0, lz); return Ground(q) + Vector3.Up * up; }
+        float[] heights = { 1.1f, .5f, 1.6f, .8f };
+        int i = 0;
+        foreach (var (lx, lz) in new[] { (-w / 2, -d / 2), (w / 2, -d / 2), (-w / 2, d / 2), (w / 2, d / 2) })
+        {
+            float h = heights[i++];
+            k.Box(_charred, new Vector3(.2f, h, .2f), new Transform3D(basis, P(lx, lz, h / 2)));
+        }
+        // Fallen beams, leaning on the ground.
+        k.Box(_charred, new Vector3(w * .9f, .16f, .16f), new Transform3D(basis * new Basis(Vector3.Forward, .25f), P(0, -d / 4, .35f)), solid: false);
+        k.Box(_charred, new Vector3(.16f, .16f, d * .8f), new Transform3D(basis * new Basis(Vector3.Right, -.18f), P(w / 5, d / 6, .3f)), solid: false);
+        // The roof came down: a low black heap.
+        k.Add(_charred, new PrismMesh { Size = new Vector3(w * .8f, .5f, d * .7f) }, new Transform3D(basis * new Basis(Vector3.Forward, .08f), P(0, 0, .25f)));
+        if (!smoking) return;
+        var smokeRamp = new Gradient();
+        smokeRamp.SetColor(0, new Color(.3f, .3f, .3f, 0));
+        smokeRamp.AddPoint(.15f, new Color(.3f, .29f, .28f, .35f));
+        smokeRamp.SetColor(smokeRamp.GetPointCount() - 1, new Color(.5f, .5f, .5f, 0));
+        var smoke = new GpuParticles3D
+        {
+            Amount = 26, Lifetime = 10, Preprocess = 10, Position = P(0, 0, .5f),
+            VisibilityAabb = new Aabb(new Vector3(-8, -1, -8), new Vector3(16, 22, 16)),
+            ProcessMaterial = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere, EmissionSphereRadius = 1.2f,
+                Direction = Vector3.Up, Spread = 10, InitialVelocityMin = .6f, InitialVelocityMax = 1f, Gravity = new Vector3(.15f, .05f, .05f),
+                ScaleMin = 1.2f, ScaleMax = 1.8f, ColorRamp = new GradientTexture1D { Gradient = smokeRamp },
+                ScaleCurve = new CurveTexture { Curve = Ramp(.6f, 4f) },
+                TurbulenceEnabled = true, TurbulenceNoiseStrength = .5f, TurbulenceNoiseScale = 4,
+            },
+            DrawPass1 = new QuadMesh
+            {
+                Size = new Vector2(1.4f, 1.4f),
+                Material = new StandardMaterial3D
+                {
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                    VertexColorUseAsAlbedo = true, AlbedoTexture = DeadRecon.Combat.Effects.Puff(), Roughness = 1,
+                },
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        b.Root.AddChild(smoke);
+        b.Fires.Add(smoke);
+    }
 
     // ================================================================= buildings
 

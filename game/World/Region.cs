@@ -34,6 +34,34 @@ public static class Region
         public float EmptyHours { get; set; }
         /// <summary>Hours since a short-handed garrison last got a man back.</summary>
         public float RefillHours { get; set; }
+        /// <summary>Checkpoints: villagers the army arrested and keeps here ("Young Kiet of Bobai").</summary>
+        public List<string> Prisoners { get; set; } = new();
+        /// <summary>Settlements: houses the army burnt (the n-th house the village builder places) and when.</summary>
+        public List<Burn> Burnt { get; set; } = new();
+    }
+
+    public sealed record Burn(int House, int At);
+
+    public enum ActKind { Tax, Arrest, Reprisal, Convoy }
+    public enum ActState { Pending, Active, Done, Foiled }
+
+    /// <summary>Something a side does (build step 2: the Garrison's acts). Pending until <see cref="Start"/> (an
+    /// absolute game hour), active for <see cref="Hours"/>, then done, unless you foil it first.</summary>
+    public sealed class Act
+    {
+        public int Id { get; set; }
+        public ActKind Kind { get; set; }
+        /// <summary>Where it happens: the village (tax, arrest, reprisal) or the checkpoint a convoy goes to.</summary>
+        public int Site { get; set; }
+        /// <summary>The checkpoint the soldiers come from (convoys: -1, they come from the town).</summary>
+        public int From { get; set; } = -1;
+        public int Start { get; set; }
+        public int Hours { get; set; }
+        public int Men { get; set; }
+        public ActState State { get; set; }
+        /// <summary>Arrests: who they've come for. Convoys: "reoccupy" when the checkpoint was empty.</summary>
+        public string Detail { get; set; } = "";
+        public int End => Start + Hours;
     }
 
     public sealed record Note(int Day, int Hour, string Text, int Site = -1);
@@ -48,6 +76,10 @@ public static class Region
         public Dictionary<string, float> Relations { get; set; } = new();
         public List<Place> Places { get; set; } = new();
         public List<Note> History { get; set; } = new();
+        public List<Act> Acts { get; set; } = new();
+        public int NextAct { get; set; } = 1;
+        /// <summary>The Garrison's hunger: grows by the hour, a rice tax resets it.</summary>
+        public float RiceNeed { get; set; } = 12;
     }
 
     public const float ReoccupyHours = 48, RefillEvery = 24;
@@ -66,6 +98,13 @@ public static class Region
     public static Vector3 PlayerAt { get; set; } = new(1e6f, 0, 1e6f);
 
     public static int Day => _s.Day;
+    /// <summary>Absolute game hours since day 1, 00:00.</summary>
+    public static int Now => _s.Day * 24 + Math.Max(0, _s.Hour);
+    public static IEnumerable<Act> Acts => _s.Acts;
+    public static IEnumerable<Act> Active => _s.Acts.Where(a => a.State == ActState.Active);
+    public static Act? ActAt(int site, ActKind? kind = null) =>
+        _s.Acts.FirstOrDefault(a => a.Site == site && a.State == ActState.Active && (kind == null || a.Kind == kind));
+    private static Random _rng = new(1);
     public static int Hour => _s.Hour;
     public static IReadOnlyList<Note> History => _s.History;
     public static IEnumerable<Place> Places => _s.Places;
@@ -130,6 +169,7 @@ public static class Region
         Index.Clear();
         foreach (var p in _s.Places) Index[p.Site] = p;
         foreach (var site in towns.Sites) if (!Index.ContainsKey(site.Index)) { var p = NewPlace(site); _s.Places.Add(p); Index[p.Site] = p; }
+        _rng = new Random(world.GetHashCode() ^ (_s.Day * 7919 + _s.Hour));
         GD.Print($"[region] {(found ? "loaded" : "new")}: day {_s.Day}, {_s.Places.Count} places, {_s.History.Count} notes");
     }
 
@@ -239,31 +279,225 @@ public static class Region
             if (site.Kind == "outpost")
             {
                 int full = FullGarrison(site);
-                bool watched = PlayerAt.DistanceTo(site.Centre) < 700;
+                bool convoying = _s.Acts.Any(a => a.Kind == ActKind.Convoy && a.Site == p.Site && a.State is ActState.Pending or ActState.Active);
                 if (p.Men == 0)
                 {
                     p.EmptyHours++;
-                    if (p.EmptyHours >= ReoccupyHours && !watched)
-                    {
-                        p.Men = 2; p.EmptyHours = 0; p.RefillHours = 0; p.Owner = Side.Garrison;
-                        Shake(p, Mood.Alert, 24, "they lost this place once");
-                        Add($"The army is back at {site.Name}. Two men, for now.", p.Site);
-                    }
+                    if (p.EmptyHours >= ReoccupyHours && !convoying) Plan(ActKind.Convoy, p.Site, -1, 0, 2, 2, "reoccupy");
                 }
-                else if (p.Men < full && (p.RefillHours += 1) >= RefillEvery && !watched)
-                {
-                    p.Men++; p.RefillHours = 0;
-                    Add($"Another soldier walked up the road to {site.Name}. {p.Men} there now.", p.Site);
-                }
+                else if (p.Men < full && (p.RefillHours += 1) >= RefillEvery && !convoying)
+                    Plan(ActKind.Convoy, p.Site, -1, 0, 2, Math.Min(2, full - p.Men), "");
             }
             else if (site.IsSettlement)
             {
-                // Stores settle back toward normal (step 2 brings the army's rice tax that pulls them down).
+                // Stores grow back slowly toward normal (the army's rice tax pulls them down).
                 float normal = site.Kind == "town" ? 80 : 60;
-                p.Supplies += Math.Clamp(normal - p.Supplies, -.5f, .5f);
+                p.Supplies += Math.Clamp(normal - p.Supplies, -.3f, .3f);
+                if (p.Mood == Mood.Hungry && p.Supplies > 35) { p.Mood = Mood.Calm; p.Why = ""; }
             }
         }
+        RunActs();
+        Think();
     }
+
+    // ================================================================= the Garrison acts (build step 2)
+
+    private static Act Plan(ActKind kind, int site, int from, int inHours, int hours, int men, string detail)
+    {
+        var a = new Act { Id = _s.NextAct++, Kind = kind, Site = site, From = from, Start = Now + inHours, Hours = hours, Men = men, Detail = detail };
+        _s.Acts.Add(a);
+        GD.Print($"[region] planned #{a.Id} {kind} at {Site(site)?.Name} in {inHours} h for {hours} h ({men} men{(detail != "" ? ", " + detail : "")})");
+        return a;
+    }
+
+    /// <summary>Start what's due, finish what's over, forget the old.</summary>
+    private static void RunActs()
+    {
+        foreach (var a in _s.Acts.ToList())
+        {
+            if (a.State == ActState.Pending && a.Start <= Now) Begin(a);
+            else if (a.State == ActState.Active && a.End <= Now)
+            {
+                // Nobody re-mans a checkpoint under your nose: the convoy is "held up on the road" until you've gone.
+                if (a.Kind == ActKind.Convoy && Site(a.Site) is { } cp && PlayerAt.DistanceTo(cp.Centre) < 700) { a.Hours++; continue; }
+                Finish(a);
+            }
+        }
+        _s.Acts.RemoveAll(a => a.State is ActState.Done or ActState.Foiled && Now - a.End > 72);
+    }
+
+    private static void Begin(Act a)
+    {
+        a.State = ActState.Active;
+        var s = Site(a.Site);
+        if (s == null) { a.State = ActState.Done; return; }
+        string from = Site(a.From)?.Name ?? "the town";
+        switch (a.Kind)
+        {
+            case ActKind.Tax:
+                Shake(a.Site, Mood.Nervous, a.Hours, "soldiers are taking the rice", note: false);
+                Add($"Soldiers from {from} are in {s.Name}, taking rice.", a.Site);
+                break;
+            case ActKind.Arrest:
+                Shake(a.Site, Mood.Frightened, a.Hours + 2, "soldiers are searching the houses", note: false);
+                Add($"Soldiers from {from} came to {s.Name} looking for {a.Detail}.", a.Site);
+                break;
+            case ActKind.Reprisal:
+                Shake(a.Site, Mood.Frightened, a.Hours + 2, "the army came to punish them", note: false);
+                Add($"Soldiers are in {s.Name}. Angry ones. Someone has to pay for what happened.", a.Site);
+                break;
+            case ActKind.Convoy:
+                Add(a.Detail == "reoccupy" ? $"A jeep with soldiers is on the road to {s.Name}." : $"A supply jeep set off for {s.Name}.", a.Site);
+                break;
+        }
+    }
+
+    private static void Finish(Act a)
+    {
+        a.State = ActState.Done;
+        var s = Site(a.Site)!;
+        var p = At(a.Site)!;
+        switch (a.Kind)
+        {
+            case ActKind.Tax:
+                p.Supplies = Math.Max(0, p.Supplies - 30);
+                if (p.Supplies < 25) Shake(p, Mood.Hungry, 48, "the army took their rice");
+                else Shake(p, Mood.Angry, 12, "the army took their rice");
+                Relate(Side.Garrison, Side.Villages, -3);
+                Add($"The army took {s.Name}'s rice. {(p.Supplies < 25 ? "There's not much left to eat." : "They're not happy.")}", a.Site);
+                break;
+            case ActKind.Arrest:
+                if (At(a.From) is { } cell) cell.Prisoners.Add($"{a.Detail} of {s.Name}");
+                Shake(p, Mood.Frightened, 24, $"the army took {a.Detail}");
+                Relate(Side.Garrison, Side.Villages, -4);
+                Add($"The army took {a.Detail} from {s.Name} to {Site(a.From)?.Name ?? "a camp"}.", a.Site);
+                break;
+            case ActKind.Reprisal:
+                p.Supplies = Math.Max(0, p.Supplies - 20);
+                p.Burnt.Add(new Burn(_rng.Next(0, s.Kind == "hamlet" ? 3 : 8), Now));
+                Shake(p, Mood.Frightened, 36, "the army burnt a house");
+                Relate(Side.Garrison, Side.Villages, -10);
+                Add($"The army burnt a house in {s.Name}. They say it was {(a.Detail != "" ? a.Detail : "a warning")}.", a.Site);
+                DeadRecon.People.Support.Change(a.Site, -6, "the army punished them for what you did");
+                break;
+            case ActKind.Convoy:
+                p.Owner = Side.Garrison; p.RefillHours = 0;
+                if (a.Detail == "reoccupy")
+                {
+                    p.Men = a.Men; p.EmptyHours = 0;
+                    Shake(p, Mood.Alert, 24, "they lost this place once");
+                    Add($"The army is back at {s.Name}. {Count(a.Men)} men, for now.", a.Site);
+                }
+                else
+                {
+                    p.Men += a.Men;
+                    Add($"The supply jeep reached {s.Name}. {Count(p.Men)} men there now.", a.Site);
+                }
+                break;
+        }
+        Save();
+    }
+
+    /// <summary>You stopped it: every soldier on it is down (or the convoy is wrecked).</summary>
+    public static void Foil(int id)
+    {
+        var a = _s.Acts.FirstOrDefault(x => x.Id == id);
+        if (a == null || a.State is ActState.Done or ActState.Foiled) return;
+        a.State = ActState.Foiled;
+        var s = Site(a.Site)!;
+        switch (a.Kind)
+        {
+            case ActKind.Tax:
+                Shake(a.Site, Mood.Celebrating, 12, "the rice is still theirs");
+                DeadRecon.People.Support.Change(a.Site, 12, "you stopped the army taking their rice");
+                Add($"The rice tax at {s.Name} never got back to the army.", a.Site);
+                MaybeReprisal(a.Site, .5f, "for the rice that never reached them");
+                break;
+            case ActKind.Arrest:
+                Shake(a.Site, Mood.Celebrating, 12, $"{a.Detail} is still home");
+                DeadRecon.People.Support.Change(a.Site, 15, $"you stopped them taking {a.Detail}");
+                Add($"The soldiers who came for {a.Detail} in {s.Name} never left.", a.Site);
+                MaybeReprisal(a.Site, .4f, "for the soldiers who never came back");
+                break;
+            case ActKind.Reprisal:
+                Shake(a.Site, Mood.Celebrating, 12, "the soldiers who came to punish them are dead");
+                DeadRecon.People.Support.Change(a.Site, 20, "you protected them from the army");
+                Add($"The army came to punish {s.Name}, and didn't come back.", a.Site);
+                break;
+            case ActKind.Convoy:
+                if (At(a.Site) is { } p) p.RefillHours = 0;
+                Add($"The jeep for {s.Name} never arrived.", a.Site);
+                break;
+        }
+        Nudge(Side.Garrison, -5, a.Kind switch
+        {
+            ActKind.Tax => $"you stopped the rice tax at {s.Name}", ActKind.Arrest => $"you stopped an arrest at {s.Name}",
+            ActKind.Reprisal => $"you stopped a reprisal at {s.Name}", _ => $"you hit the convoy to {s.Name}",
+        });
+        Nudge(Side.Bands, 2, "the army is having a bad week");
+        Save();
+    }
+
+    /// <summary>The army's answer to losing a checkpoint or a tax: the nearest village pays for it, later.</summary>
+    private static void MaybeReprisal(int nearSite, float chance, string why)
+    {
+        if (_towns == null || _rng.NextDouble() > chance) return;
+        var at = Site(nearSite)!.Centre;
+        var village = _towns.Sites.Where(x => x.IsSettlement && x.Centre.DistanceTo(at) < 1500).OrderBy(x => x.Centre.DistanceTo(at)).FirstOrDefault();
+        if (village == null || _s.Acts.Any(a => a.Kind == ActKind.Reprisal && a.Site == village.Index && a.State is ActState.Pending or ActState.Active)) return;
+        var from = NearestManned(village.Centre);
+        Plan(ActKind.Reprisal, village.Index, from?.Index ?? -1, _rng.Next(6, 19), 2, 5, why);
+    }
+
+    /// <summary>The Garrison's mind, once an hour: rice when it's hungry, an arrest now and then (more when nervous).</summary>
+    private static void Think()
+    {
+        if (_towns == null) return;
+        _s.RiceNeed += 1;
+        bool day = _s.Hour is >= 7 and <= 15;
+        int busy = _s.Acts.Count(a => a.State is ActState.Pending or ActState.Active && a.Kind != ActKind.Convoy);
+        if (!day || busy >= 2) return;
+
+        if (_s.RiceNeed >= 30 && !_s.Acts.Any(a => a.Kind == ActKind.Tax && a.State is ActState.Pending or ActState.Active))
+        {
+            var choices = _towns.Sites.Where(x => x.IsSettlement && x.Kind != "town" && At(x.Index)!.Supplies >= 35 && NearestManned(x.Centre) is { } cp && cp.Centre.DistanceTo(x.Centre) < 3000)
+                .OrderByDescending(x => At(x.Index)!.Supplies).Take(5).ToList();
+            if (choices.Count > 0)
+            {
+                var v = choices[_rng.Next(choices.Count)];
+                var from = NearestManned(v.Centre)!;
+                Plan(ActKind.Tax, v.Index, from.Index, 1, 3, 3, "");
+                Add($"The army is short of rice. Word is they're going to {v.Name} for it.", v.Index);
+                _s.RiceNeed = 0;
+                return;
+            }
+        }
+
+        bool nervous = _s.Places.Any(x => x.Mood == Mood.Alert);
+        if (_rng.NextDouble() < (nervous ? .05 : .015))
+        {
+            var cp = _s.Places.Where(x => x.Men > 0 && (!nervous || x.Mood == Mood.Alert) && Site(x.Site)?.Kind == "outpost").OrderBy(_ => _rng.Next()).FirstOrDefault();
+            if (cp == null) return;
+            var at = Site(cp.Site)!.Centre;
+            var v = _towns.Sites.Where(x => x.IsSettlement && x.Centre.DistanceTo(at) < 2500).OrderBy(_ => _rng.Next()).FirstOrDefault();
+            if (v == null || ActAt(v.Index) != null) return;
+            string[] who = DeadRecon.Data.Content.Strings("arrest_names", new[] { "Young Kiet", "Brother Hoa", "Cousin Vinh", "the schoolteacher", "the headman's son", "Old Bao's grandson", "the boatman's boy", "Sister Lan" });
+            Plan(ActKind.Arrest, v.Index, cp.Site, 0, 2, 3, who[_rng.Next(who.Length)]);
+        }
+    }
+
+    private static Settlements.Site? NearestManned(Vector3 at) =>
+        _towns?.Sites.Where(x => x.Kind == "outpost" && At(x.Index) is { Men: > 0 }).OrderBy(x => x.Centre.DistanceTo(at)).FirstOrDefault();
+
+    private static void Relate(Side a, Side b, float delta) => _s.Relations[Key(a, b)] = Math.Clamp(Relation(a, b) + delta, -100, 100);
+
+    private static string Count(int n) => n switch { 1 => "One", 2 => "Two", 3 => "Three", 4 => "Four", 5 => "Five", _ => n.ToString() };
+
+    /// <summary>Tests: plan an act to start now (or in <paramref name="inHours"/>).</summary>
+    public static Act TestPlan(ActKind kind, int site, int from, int hours, int men, string detail = "", int inHours = 0) =>
+        Plan(kind, site, from, inHours, hours, men, detail);
+    /// <summary>Tests: run the acts now (start what's due) without waiting for the next hour.</summary>
+    public static void TestRunActs() => RunActs();
 
     // ================================================================= what happens (the game reports in)
 
@@ -329,6 +563,7 @@ public static class Region
             }
             else if (o.IsSettlement && d < 1500) Shake(o.Index, Mood.Celebrating, 8, $"{s.Name} is gone", note: false);
         }
+        MaybeReprisal(site, .6f, $"for what happened at {s.Name}");
         Save();
     }
 

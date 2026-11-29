@@ -320,7 +320,7 @@ public partial class RadioScreen : Control
                 var moodCol = mood switch { Region.Mood.Calm => UiStyle.Dim, Region.Mood.Celebrating => UiStyle.Good, Region.Mood.Nervous or Region.Mood.Alert => UiStyle.Amber, _ => UiStyle.Danger };
                 UiStyle.Text(this, new Vector2(x0 + 270, y), Region.Describe(mood, army) + (p is { Why: not "" } ? $" ({p.Why})" : ""), 13, moodCol, HorizontalAlignment.Left, 240);
                 if (army)
-                    UiStyle.Text(this, new Vector2(x0 + 520, y), p == null ? "" : p.Men == 0 ? $"empty ({Region.ReoccupyHours - p.EmptyHours:0} h until they're back?)" : $"{p.Men} men", 13, p?.Men == 0 ? UiStyle.Good : UiStyle.Dim);
+                    UiStyle.Text(this, new Vector2(x0 + 520, y), p == null ? "" : p.Men == 0 ? "empty" : $"{p.Men} men{(p.Prisoners.Count > 0 ? $"  ·  {p.Prisoners.Count} prisoner{(p.Prisoners.Count > 1 ? "s" : "")}" : "")}", 13, p?.Men == 0 ? UiStyle.Good : UiStyle.Dim);
                 else
                     UiStyle.Text(this, new Vector2(x0 + 520, y), DeadRecon.People.Support.Describe(DeadRecon.People.Support.LevelAt(site.Index)), 13, UiStyle.Dim);
                 y += 28;
@@ -332,8 +332,24 @@ public partial class RadioScreen : Control
         if (!UiArt.Frame(this, "frames/panel_canvas", lately)) DrawRect(lately, UiStyle.Panel);
         UiStyle.Text(this, lately.Position + new Vector2(24, 40), "LATELY", 18, UiStyle.Ink, bold: true);
         y = lately.Position.Y + 74;
+        int rows = 6;
+        if (Settlements.Current is { } valley)
+            foreach (var a in Region.Active.Where(a => a.Site < valley.Sites.Count).Take(2))
+            {
+                string where = valley.Sites[a.Site].Name;
+                string what = a.Kind switch
+                {
+                    Region.ActKind.Tax => $"Soldiers are taking the rice in {where}.",
+                    Region.ActKind.Arrest => $"Soldiers in {where} are looking for {a.Detail}.",
+                    Region.ActKind.Reprisal => $"Soldiers are punishing {where}.",
+                    _ => $"A jeep is on the road to {where}.",
+                };
+                UiStyle.Text(this, new Vector2(lately.Position.X + 24, y), $"NOW  ({Math.Max(1, a.End - Region.Now)} h left)", 13, UiStyle.Danger, bold: true);
+                UiStyle.Text(this, new Vector2(lately.Position.X + 160, y), what, 14, UiStyle.Ink, HorizontalAlignment.Left, 740, bold: true);
+                y += 25; rows--;
+            }
         if (Region.History.Count == 0) UiStyle.Text(this, new Vector2(lately.Position.X + 24, y), "Nothing worth a rumour yet. Give it time, or give them a reason.", 14, UiStyle.Dim);
-        foreach (var n in Region.History.Reverse().Take(6))
+        foreach (var n in Region.History.Reverse().Take(rows))
         {
             UiStyle.Text(this, new Vector2(lately.Position.X + 24, y), Region.Clock(n), 13, UiStyle.Amber);
             UiStyle.Text(this, new Vector2(lately.Position.X + 160, y), n.Text, 14, UiStyle.Ink, HorizontalAlignment.Left, 740);
