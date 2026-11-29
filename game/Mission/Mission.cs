@@ -29,7 +29,7 @@ public partial class Mission : Node3D
 {
     /// <summary>Intel = the main objective (whatever the kind), Extract = getting out (or setting up the radio).</summary>
     public enum Phase { Briefing, Intel, Extract, Complete, Failed }
-    public enum Op { None, Radio, Intel, Cache, Officer, Prisoner, Recon, Eavesdrop, Mast, Fuel, Capture, Ambush, Pilot, Drop, Trader, Defend }
+    public enum Op { None, Radio, Intel, Cache, Officer, Prisoner, Recon, Eavesdrop, Mast, Fuel, Capture, Ambush, Pilot, Drop, Trader, Defend, Garrison }
 
     public static Mission? Current { get; private set; }
     /// <summary>The operation the radio picked for the next time the jungle loads (kind, seed).</summary>

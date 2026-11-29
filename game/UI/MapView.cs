@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DeadRecon.Missions;
 using DeadRecon.People;
 using DeadRecon.Player;
@@ -250,6 +251,16 @@ public partial class MapView : Control
     /// <summary>Points of interest you've found: a small diamond and the name, drawn in ink like the paper map.</summary>
     private void DrawLandmarks(Color ink)
     {
+        if (DeadRecon.World.Region.PlansKnown && Towns != null)
+            foreach (var a in DeadRecon.World.Region.Acts.Where(a => a.State is DeadRecon.World.Region.ActState.Pending or DeadRecon.World.Region.ActState.Active && a.Site < Towns.Sites.Count))
+            {
+                var s = Towns.Sites[a.Site];
+                var p = ToScreen(s.Centre.X, s.Centre.Z) + new Vector2(0, -22);
+                var red = new Color(.7f, .12f, .08f);
+                string what = a.Kind switch { DeadRecon.World.Region.ActKind.Tax => "RICE TAX", DeadRecon.World.Region.ActKind.Arrest => "ARREST", DeadRecon.World.Region.ActKind.Reprisal => "PUNISHMENT", _ => "CONVOY" };
+                int hours = Math.Max(0, a.Start - DeadRecon.World.Region.Now);
+                UiStyle.Text(this, p, $"{what} {(a.State == DeadRecon.World.Region.ActState.Active ? "NOW" : $"IN {hours} H")}", 11, red, HorizontalAlignment.Center, -1, bold: true);
+            }
         if (DeadRecon.World.Garrison.Site is { } gs && DeadRecon.World.Region.HasFound("garrison"))
         {
             var gp = ToScreen(gs.At.X, gs.At.Z);

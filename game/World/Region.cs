@@ -86,6 +86,13 @@ public static class Region
         public int GarrisonMen { get; set; } = Garrison.Full;
         public float GarrisonEmptyHours { get; set; }
         public float GarrisonRefillHours { get; set; }
+        /// <summary>Villagers held in the garrison's cage ("Young Kiet of Bobai").</summary>
+        public List<string> GarrisonPrisoners { get; set; } = new();
+        /// <summary>Absolute hours until which: the motor pool is burnt (no taxes, no convoys), the mast is down
+        /// (no radio: alarms don't spread, no reprisals), their plans are known (acts on your map).</summary>
+        public int GroundedUntil { get; set; }
+        public int MastDownUntil { get; set; }
+        public int PlansKnownUntil { get; set; }
         public int NextAct { get; set; } = 1;
         /// <summary>The Garrison's hunger: grows by the hour, a rice tax resets it.</summary>
         public float RiceNeed { get; set; } = 12;
@@ -292,9 +299,9 @@ public static class Region
                 if (p.Men == 0)
                 {
                     p.EmptyHours++;
-                    if (p.EmptyHours >= ReoccupyHours && !convoying) Plan(ActKind.Convoy, p.Site, -1, 0, 2, 2, "reoccupy");
+                    if (p.EmptyHours >= ReoccupyHours && !convoying && !Grounded) Plan(ActKind.Convoy, p.Site, -1, 0, 2, 2, "reoccupy");
                 }
-                else if (p.Men < full && (p.RefillHours += 1) >= RefillEvery && !convoying)
+                else if (p.Men < full && (p.RefillHours += 1) >= RefillEvery && !convoying && !Grounded)
                     Plan(ActKind.Convoy, p.Site, -1, 0, 2, Math.Min(2, full - p.Men), "");
             }
             else if (site.IsSettlement)
@@ -378,11 +385,16 @@ public static class Region
                 Add($"The army took {s.Name}'s rice. {(p.Supplies < 25 ? "There's not much left to eat." : "They're not happy.")}", a.Site);
                 break;
             case ActKind.Arrest:
-                if (At(a.From) is { } cell) cell.Prisoners.Add($"{a.Detail} of {s.Name}");
+            {
+                // Half the prisoners go up to the garrison's cage (if there's a garrison to go to).
+                bool toGarrison = Garrison.Site != null && _s.GarrisonMen > 0 && _rng.NextDouble() < .5;
+                if (toGarrison) _s.GarrisonPrisoners.Add($"{a.Detail} of {s.Name}");
+                else if (At(a.From) is { } cell) cell.Prisoners.Add($"{a.Detail} of {s.Name}");
                 Shake(p, Mood.Frightened, 24, $"the army took {a.Detail}");
                 Relate(Side.Garrison, Side.Villages, -4);
-                Add($"The army took {a.Detail} from {s.Name} to {Site(a.From)?.Name ?? "a camp"}.", a.Site);
+                Add($"The army took {a.Detail} from {s.Name} to {(toGarrison ? Garrison.Site!.Value.Name : Site(a.From)?.Name ?? "a camp")}.", a.Site);
                 break;
+            }
             case ActKind.Reprisal:
                 p.Supplies = Math.Max(0, p.Supplies - 20);
                 p.Burnt.Add(new Burn(_rng.Next(0, s.Kind == "hamlet" ? 3 : 8), Now));
@@ -452,6 +464,7 @@ public static class Region
     /// <summary>The army's answer to losing a checkpoint or a tax: the nearest village pays for it, later.</summary>
     private static void MaybeReprisal(int nearSite, float chance, string why)
     {
+        if (MastDown) return;   // (no radio: nobody orders one)
         if (_towns == null || _rng.NextDouble() > chance) return;
         var at = Site(nearSite)!.Centre;
         var village = _towns.Sites.Where(x => x.IsSettlement && x.Centre.DistanceTo(at) < 1500).OrderBy(x => x.Centre.DistanceTo(at)).FirstOrDefault();
@@ -469,7 +482,7 @@ public static class Region
         int busy = _s.Acts.Count(a => a.State is ActState.Pending or ActState.Active && a.Kind != ActKind.Convoy);
         if (!day || busy >= 2) return;
 
-        if (_s.RiceNeed >= 30 && !_s.Acts.Any(a => a.Kind == ActKind.Tax && a.State is ActState.Pending or ActState.Active))
+        if (_s.RiceNeed >= 30 && !Grounded && !_s.Acts.Any(a => a.Kind == ActKind.Tax && a.State is ActState.Pending or ActState.Active))
         {
             var choices = _towns.Sites.Where(x => x.IsSettlement && x.Kind != "town" && At(x.Index)!.Supplies >= 35 && NearestManned(x.Centre) is { } cp && cp.Centre.DistanceTo(x.Centre) < 3000)
                 .OrderByDescending(x => At(x.Index)!.Supplies).Take(5).ToList();
@@ -512,6 +525,50 @@ public static class Region
     public static void Took(string id) { if (!_s.TakenPlaces.Contains(id)) { _s.TakenPlaces.Add(id); Save(); } }
 
     // ================================================================= the garrison (Garrison.cs)
+
+    public static bool Grounded => Now < _s.GroundedUntil;
+    public static bool MastDown => Now < _s.MastDownUntil;
+    public static bool PlansKnown => Now < _s.PlansKnownUntil;
+    public static IReadOnlyList<string> GarrisonPrisoners => _s.GarrisonPrisoners;
+
+    /// <summary>An operation at the garrison worked: what it does to the valley.</summary>
+    public static void GarrisonHit(string what)
+    {
+        string name = Garrison.Site?.Name ?? "the garrison";
+        switch (what)
+        {
+            case "motorpool":
+                _s.GroundedUntil = Now + 72;
+                Add($"The jeeps at {name} burnt. No convoys, no tax runs, until they get new ones.");
+                Nudge(Side.Garrison, -8, $"you burnt their motor pool");
+                foreach (var p in _s.Places) if (Site(p.Site) is { IsSettlement: true }) Shake(p, Mood.Celebrating, 6, "the army's jeeps burnt");
+                break;
+            case "mast":
+                _s.MastDownUntil = Now + 72;
+                Add($"{name}'s radio mast is down. The checkpoints can't call anyone.");
+                Nudge(Side.Garrison, -6, "you brought down their mast");
+                break;
+            case "papers":
+                _s.PlansKnownUntil = Now + 48;
+                Add($"HQ has {name}'s duty roster: where the army goes next is on your map for two days.");
+                Nudge(Side.HQ, 6, "you stole the garrison's duty roster");
+                break;
+            case "prisoners":
+                foreach (var who in _s.GarrisonPrisoners.ToList())
+                {
+                    string village = who.Contains(" of ") ? who.Split(" of ")[1] : "";
+                    var site = _towns?.Sites.FirstOrDefault(x => x.Name == village);
+                    if (site != null) Released(-1, who, site.Index);
+                }
+                _s.GarrisonPrisoners.Clear();
+                Nudge(Side.Garrison, -6, $"you emptied the cage at {name}");
+                break;
+        }
+        Save();
+    }
+
+    /// <summary>Tests: an arrest straight to the garrison.</summary>
+    public static void TestGarrisonPrisoner(string who) { _s.GarrisonPrisoners.Add(who); Save(); }
 
     public static int GarrisonMen => _s.GarrisonMen;
     /// <summary>You're close enough to see it: nobody arrives or leaves while you watch.</summary>
@@ -694,6 +751,15 @@ public static class Region
         if (_s.History.Count > 60) _s.History.RemoveAt(0);
         GD.Print($"[region] day {n.Day} {n.Hour:00}:00  {text}");
         Noted?.Invoke(n);
+    }
+
+    /// <summary>A hash that's the same every run (string.GetHashCode isn't: .NET salts it per process), for anything
+    /// placed from a name: the same world must put its garrison and landmarks in the same places every session.</summary>
+    public static uint StableHash(string text)
+    {
+        uint h = 2166136261;
+        foreach (char ch in text) { h ^= ch; h *= 16777619; }
+        return h;
     }
 
     private static string Key(Side a, Side b) => a < b ? $"{a}-{b}" : $"{b}-{a}";

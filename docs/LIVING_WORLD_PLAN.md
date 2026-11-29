@@ -43,7 +43,7 @@
 > map marker after, rumours on the radio pointing at the ones you haven't found, and sometimes 2-3 soldiers resting
 > there (firebases, wrecks, shrines). Found and searched places live in region.json. Test: `--poitest=<dir>`.
 >
-> **Done:** two long guns plus a sidearm (Kit.Slots, 1/2/3 and the wheel; `--slottest`). **Done:** the garrison (Garrison.cs, `--garrisontest`). **Next, agreed with Tom:** later a real
+> **Done:** two long guns plus a sidearm (Kit.Slots, 1/2/3 and the wheel; `--slottest`). **Done:** the garrison (Garrison.cs, `--garrisontest`). Operations there (`Op.Garrison`, one card on the radio at a time): burn the motor pool (no taxes or convoys for 72 h), bring down the mast (no reprisals, no alerts spreading for 72 h), copy the duty roster (the army's next moves on your map for 48 h), open the cage (half of all arrests now go to the garrison). `--gopstest --op=Garrison --garrisonjob=...`. **Next, agreed with Tom:** later a real
 > city with districts (protect the neighbourhood, free the district, free the factory), Vitao growing into it first.
 
 ## The idea in one paragraph

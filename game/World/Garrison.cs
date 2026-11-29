@@ -46,7 +46,7 @@ public partial class Garrison : Node3D
     public static void Place(BakedWorld world, Settlements towns)
     {
         Site = null;
-        var rng = new RandomNumberGenerator { Seed = (ulong)(uint)world.Name.GetHashCode() * 40503UL + 11 };
+        var rng = new RandomNumberGenerator { Seed = (ulong)Region.StableHash(world.Name) * 40503UL + 11 };
         float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
         float H(float x, float z) => world.HeightAt(x, z);
         var town = towns.Sites.Where(s => s.Kind == "town").FirstOrDefault() ?? towns.Sites.FirstOrDefault(s => s.IsSettlement);
@@ -89,6 +89,28 @@ public partial class Garrison : Node3D
         Site = (b.At, b.Yaw, $"Garrison {near.Name}", near.Index);
         TreeScatter.Clearings.Add((new Vector2(b.At.X, b.At.Z), 56));
         GD.Print($"[garrison] {Site.Value.Name} at {b.At.X:0},{b.At.Z:0}, {Flat(b.At - town.Centre):0} m from {town.Name}");
+    }
+
+    /// <summary>Where things are (world space), for operations planned before the compound is built: "desk" (in the
+    /// headquarters), "cage", "motorpool", "mast", "gate".</summary>
+    public static Vector3 Spot(string what, BakedWorld world)
+    {
+        if (Site is not { } s) return Vector3.Zero;
+        var basis = new Basis(Vector3.Up, s.Yaw);
+        Vector3 P(float x, float z, float up) { var q = s.At + basis * new Vector3(x, 0, z); return q with { Y = world.HeightAt(q.X, q.Z) + up }; }
+        switch (what)
+        {
+            case "desk":
+            {
+                float floor = float.MinValue;
+                foreach (var (a, b) in new[] { (-4.5f, -3.25f), (4.5f, -3.25f), (-4.5f, 3.25f), (4.5f, 3.25f), (0f, 0f) }) floor = MathF.Max(floor, P(18 + a, -14 + b, 0).Y + .25f);
+                return P(18, -16, 0) with { Y = floor + .95f };
+            }
+            case "cage": return P(-6, -19.8f, 1);
+            case "motorpool": return P(18, 12, .9f);
+            case "mast": return P(-32, -22, 1);
+            default: return P(0, HalfD + 4, 0);
+        }
     }
 
     // ================================================================= life
@@ -324,7 +346,15 @@ public partial class Garrison : Node3D
         foreach (var (a, b) in new[] { (-6f, -3.5f), (6f, -3.5f), (-6f, 3.5f), (6f, 3.5f), (0f, -3.5f), (0f, 3.5f) })
             Box(wood, new Vector3(.2f, 3.2f, .2f), L(18 + a, 12 + b, 1.6f));
         Box(tin, new Vector3(13, .08f, 8), L(18, 12, 3.25f), 0, false);
-        foreach (var (a, yaw) in new[] { (-3f, 0f), (3f, 0f) })
+        if (Region.Grounded)
+            foreach (var a in new[] { -3f, 3f })
+            {
+                // Burnt: black hulks where the jeeps stood.
+                var charred = new StandardMaterial3D { AlbedoColor = new Color(.12f, .11f, .1f), Roughness = 1 };
+                Box(charred, new Vector3(1.7f, .9f, 3.4f), L(18 + a, 12, .55f), .1f);
+                Box(charred, new Vector3(1.5f, .5f, 1.2f), L(18 + a, 12.4f, 1.25f), .1f, false);
+            }
+        else foreach (var (a, yaw) in new[] { (-3f, 0f), (3f, 0f) })
         {
             var jeep = new DeadRecon.Vehicles.Jeep { Player = Player, World = World, Terrain = Terrain, Name = "GarrisonJeep" };
             _root.AddChild(jeep);
@@ -345,8 +375,9 @@ public partial class Garrison : Node3D
 
         // The radio mast, with guy wires.
         var mast = L(-32, -22);
-        Box(olive, new Vector3(.25f, 12, .25f), mast + Vector3.Up * 6);
-        foreach (var (a, b) in new[] { (5f, 0f), (-5f, 0f), (0f, 5f), (0f, -5f) })
+        if (Region.MastDown) { Piece(new BoxMesh { Size = new Vector3(.25f, 12, .25f) }, olive, mast + _basis * new Vector3(0, .3f, 6), _basis * new Basis(Vector3.Right, MathF.PI / 2), null); }
+        else Box(olive, new Vector3(.25f, 12, .25f), mast + Vector3.Up * 6);
+        if (!Region.MastDown) foreach (var (a, b) in new[] { (5f, 0f), (-5f, 0f), (0f, 5f), (0f, -5f) })
         {
             var anchor = L(-32 + a, -22 + b);
             var top = mast + Vector3.Up * 11;
@@ -392,6 +423,26 @@ public partial class Garrison : Node3D
     }
 
     private static string Took(string what, Func<string> give) { Region.Took("garrison:" + what); return give(); }
+
+    /// <summary>An operation's charge went off: the jeeps burn (motor pool) or the mast comes down.</summary>
+    public void Blow(string what)
+    {
+        if (_root == null) return;
+        if (what == "motorpool")
+            foreach (var j in _jeeps.Where(IsInstanceValid))
+            {
+                foreach (var mi in DeadRecon.Gear.RifleBuilder.FindAll<MeshInstance3D>(j))
+                    mi.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(.1f, .09f, .08f), Roughness = 1 };
+                j.SetMeta("burnt", true);
+            }
+        if (what == "mast")
+            foreach (var mi in _root.GetChildren().OfType<MeshInstance3D>().Where(m => m.Mesh is BoxMesh { Size.Y: > 11 }))
+            {
+                var t = mi.GlobalTransform;
+                var foot = t.Origin - Vector3.Up * 6;
+                mi.GlobalTransform = new Transform3D(_basis * new Basis(Vector3.Right, MathF.PI / 2 - .08f), foot + _basis * new Vector3(0, .4f, 6));
+            }
+    }
 
     /// <summary>Tests: everyone on duty now.</summary>
     public IReadOnlyList<Guard> TestMan() { if (_men.Count == 0) Man(); return _men; }

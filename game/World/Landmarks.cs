@@ -41,7 +41,7 @@ public partial class Landmarks : Node3D
     public static void Place(BakedWorld world, Settlements towns)
     {
         Spots.Clear();
-        var rng = new RandomNumberGenerator { Seed = (ulong)(uint)world.Name.GetHashCode() * 2654435761UL + 7 };
+        var rng = new RandomNumberGenerator { Seed = (ulong)Region.StableHash(world.Name) * 2654435761UL + 7 };
         float half = world.Half - 250;
         float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
         float H(float x, float z) => world.HeightAt(x, z);
@@ -171,7 +171,7 @@ public partial class Landmarks : Node3D
         var men = new List<DeadRecon.AI.Guard>();
         if (Spawn == null || s.Kind is Kind.Hunters or Kind.Smugglers or Kind.Plane) return men;
         // A new roll each time you come by, steady for the hour.
-        var rng = new RandomNumberGenerator { Seed = (ulong)(uint)(s.Id.GetHashCode() * 31 + Region.Now) };
+        var rng = new RandomNumberGenerator { Seed = (ulong)(Region.StableHash(s.Id) * 31 + (uint)Region.Now) };
         if (rng.Randf() > (s.Kind == Kind.Firebase ? .45f : .3f)) return men;
         int n = rng.RandiRange(2, 3);
         for (int k = 0; k < n; k++)
@@ -191,7 +191,7 @@ public partial class Landmarks : Node3D
         var body = new StaticBody3D();
         root.AddChild(body);
         var basis = new Basis(Vector3.Up, s.Yaw);
-        var rng = new RandomNumberGenerator { Seed = (ulong)(uint)s.Id.GetHashCode() };
+        var rng = new RandomNumberGenerator { Seed = (ulong)Region.StableHash(s.Id) };
         Vector3 G(float x, float z, float up = 0) { var q = s.At + basis * new Vector3(x, 0, z); return q with { Y = World.HeightAt(q.X, q.Z) + up }; }
         void Piece(Mesh mesh, Material mat, Vector3 at, Basis rot, Vector3? solid = null)
         {

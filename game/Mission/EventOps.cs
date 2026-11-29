@@ -15,7 +15,7 @@ namespace DeadRecon.Missions;
 /// </summary>
 public static class EventOps
 {
-    public const string Rescue = "rescue", Tax = "tax", Reprisal = "reprisal";
+    public const string Rescue = "rescue", Tax = "tax", Reprisal = "reprisal", GarrisonOp = "garrison";
 
     /// <summary>What an event operation is about (saved with the operation, so a resumed one remembers).</summary>
     public sealed class EventOp
@@ -85,6 +85,25 @@ public static class EventOps
                           "Get them out and walk them home. The village will remember.";
                 list.Add((Mission.Op.Prisoner, Seed(p.Site, e.Site, who), e));
             }
+        // The garrison: one job there at a time, whichever hurts them most right now.
+        if (Garrison.Site is { } gs && Region.GarrisonMen > 0 && Flat(gs.At - home) < 4500)
+        {
+            string target = Region.GarrisonPrisoners.Count > 0 ? "prisoners"
+                : new[] { "motorpool", "papers", "mast" }.Where(t => t switch { "motorpool" => !Region.Grounded, "mast" => !Region.MastDown, _ => !Region.PlansKnown })
+                    .Skip(Region.Day % 2).Concat(new[] { "papers" }).First();
+            var e = new EventOp
+            {
+                What = GarrisonOp, Detail = target, Site = gs.Near, Where = gs.Name,
+                Radio = target switch
+                {
+                    "prisoners" => $"The army is holding {Region.GarrisonPrisoners.Count} villager{(Region.GarrisonPrisoners.Count == 1 ? "" : "s")} in a cage at {gs.Name}. Get inside the wire and open it.",
+                    "motorpool" => $"Burn the jeeps at {gs.Name}. No jeeps, no convoys, no tax runs for days.",
+                    "mast" => $"Bring down {gs.Name}'s radio mast. The checkpoints won't be able to call anyone.",
+                    _ => $"The officer at {gs.Name} keeps a duty roster. Copy it and we'll know where they go next.",
+                },
+            };
+            list.Insert(Math.Min(list.Count, 1), (Mission.Op.Garrison, Seed(target.Length, gs.Near, "g" + target + Region.Day), e));
+        }
         var picked = list.Take(max).ToList();
         foreach (var (k, s, e) in picked) Offered[s] = (k, e);
         return picked;
@@ -98,6 +117,7 @@ public static class EventOps
             case Rescue: Region.Released(e.From, e.Detail, e.Site); break;
             case Tax: Region.RiceSaved(e.Act, e.Site); break;
             case Reprisal: Region.Unclaim(e.Act); Region.Foil(e.Act); break;
+            case GarrisonOp: Region.GarrisonHit(e.Detail); break;
         }
     }
 

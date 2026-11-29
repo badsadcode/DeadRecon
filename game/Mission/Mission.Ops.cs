@@ -40,6 +40,7 @@ public partial class Mission
         [Op.Pilot] = new("Downed pilot", 9, false, "jungle 350-650 m from home", "A spotter plane went down. Find the crash, find the pilot (he's hiding), get him to a clearing and hold it until the helicopter comes. They're looking for him too."),
         [Op.Drop] = new("Supply drop", 6, false, "300-550 m from home", "HQ dropped us a crate and it landed in their country. Find it before they do. What's inside is yours."),
         [Op.Trader] = new("Escort the trader", 5, false, "a village to the market town", "A trader wants to get to market without being robbed by men with rifles. Walk him there. There's a patrol on that road."),
+        [Op.Garrison] = new("Hit the garrison", 12, false, "the army's garrison", "The army's big camp. Get inside, do one thing that hurts, get out. Sixteen men, four towers, and a fence."),
         [Op.Defend] = new("Hold the village", 10, false, "a village that helped you", "They're sending men to punish a village that helped you. Get there first and drive them off. More come when the first lot run into trouble."),
     };
 
@@ -148,6 +149,16 @@ public partial class Mission
                 IntelAt = Camp;
                 break;
             }
+            case Op.Garrison:
+            {
+                // (Placed before the scene's own pass: the landmarks first, as there, so it lands in the same spot.)
+                if (Garrison.Site == null && towns != null) { Landmarks.Place(World, towns); Garrison.Place(World, towns); }
+                if (Garrison.Site == null) { Kind = Op.Drop; PlanAway(spawn); return; }
+                string target = Event?.Detail is { Length: > 0 } t ? t : "papers";
+                Camp = Garrison.Spot("gate", World);
+                IntelAt = Garrison.Spot(target, World);
+                break;
+            }
             case Op.Pilot:
                 Camp = PickSite(spawn, 350, 650, 8, null) ?? spawn + new Vector3(400, 0, 0);
                 float a = _rng.Randf() * MathF.Tau;
@@ -193,6 +204,7 @@ public partial class Mission
     /// <summary>The props of the operations away from a camp: a crashed plane, a parachuted crate, people.</summary>
     private void BuildAway()
     {
+        if (Kind == Op.Garrison && Event?.Detail == "prisoners") BuildGarrisonCage();
         var olive = Mat(.3f, .33f, .2f, .7f);
         switch (Kind)
         {
@@ -495,6 +507,45 @@ public partial class Mission
                     };
                 yield return new GetOut();
                 break;
+            case Op.Garrison:
+            {
+                string target = Event?.Detail is { Length: > 0 } t ? t : "papers";
+                switch (target)
+                {
+                    case "motorpool":
+                        yield return new Hold
+                        {
+                            At = () => IntelAt, What = "get into the motor pool and plant charges on their jeeps", Label = "JEEPS", Seconds = 4, Verb = "wiring the jeeps",
+                            Done = () => Hud("Charges on both jeeps: 30 seconds. Over the fence, now."),
+                        };
+                        yield return new Fuse { Seconds = 30, At = () => IntelAt, Boom = () => { Explode(); Garrison.Current?.Blow("motorpool"); } };
+                        break;
+                    case "mast":
+                        yield return new Hold
+                        {
+                            At = () => IntelAt, What = "set charges at the foot of their radio mast", Label = "MAST", Seconds = 3.5f, Verb = "setting the charge",
+                            Done = () => Hud("Charge set: 25 seconds."),
+                        };
+                        yield return new Fuse { Seconds = 25, At = () => IntelAt, Boom = () => { Explode(); Garrison.Current?.Blow("mast"); } };
+                        break;
+                    case "prisoners":
+                        yield return new Hold
+                        {
+                            At = () => IntelAt, What = "pick the lock on the cage", Label = "CAGE", Seconds = 4, Verb = "picking the lock",
+                            Done = FreeTheCage,
+                        };
+                        break;
+                    default:
+                        yield return new Hold
+                        {
+                            At = () => IntelAt, What = "get into the officer's hut and copy the duty roster from his desk", Label = "DESK", Seconds = 5, Verb = "copying",
+                            Done = () => { Kit.Current?.AddIntel("the garrison's duty roster"); Hud("Got the roster. Now get it out of here."); },
+                        };
+                        break;
+                }
+                yield return new GetOut();
+                break;
+            }
             case Op.Pilot when ChainId == "pilot":
                 yield return new GoTo { At = Camp, Radius = 14, What = "find the crash site", Label = "CRASH" };
                 yield return new Hold
@@ -597,6 +648,46 @@ public partial class Mission
         }
     }
 
+    /// <summary>The garrison's cage: the villagers held there (from the valley's memory), sitting behind bamboo.</summary>
+    private readonly List<Villager> _caged = new();
+
+    private void BuildGarrisonCage()
+    {
+        var faces = SoldierBody.Catalogue("res://assets/villagers/blocky").Where(f => !f.Contains("headman")).ToList();
+        if (faces.Count == 0) return;
+        var names = DeadRecon.World.Region.GarrisonPrisoners.Take(4).ToList();
+        var c = Garrison.Spot("cage", World) - Vector3.Up;
+        for (int i = 0; i < names.Count; i++)
+        {
+            var v = new Villager
+            {
+                Lost = true, Player = Player, World = World, Seed = 900 + i, Layout = new Villages.SiteLayout(),
+                CharacterScene = faces[(i * 7 + names[i].Length) % faces.Count], Name = "CagedVillager",
+                FoundPrompt = "", FoundLine = "Thank you! Thank you. Go, before they look!",
+                Calls = new[] { "Psst! Over here!", "Is someone there?", "Please..." },
+            };
+            AddChild(v);
+            v.GlobalPosition = c + new Basis(Vector3.Up, Garrison.Site!.Value.Yaw) * new Vector3(-.6f + i * .4f, .3f, -.3f + (i % 2) * .5f);
+            _caged.Add(v);
+        }
+    }
+
+    /// <summary>Open the cage: they go home through the back gate on their own (they know the way).</summary>
+    private void FreeTheCage()
+    {
+        var back = Garrison.Spot("gate", World);
+        if (Garrison.Site is { } s) { var b = new Basis(Vector3.Up, s.Yaw); var q = s.At + b * new Vector3(0, 0, -55); back = q with { Y = World.HeightAt(q.X, q.Z) }; }
+        int n = 0;
+        foreach (var v in _caged.Where(IsInstanceValid))
+        {
+            v.Rest(back + new Vector3(n * 1.5f, 0, n * .7f));
+            v.Say(n == 0 ? "We're out! Everybody, quietly, this way!" : "Thank you, thank you...");
+            n++;
+        }
+        Hud(n > 0 ? $"The cage is open. {n} of them slip out the back. Now you." : "The cage is open. Empty: they moved them already. Get out.");
+        GD.Print($"[mission] garrison cage open, {n} freed");
+    }
+
     /// <summary>The mast leans, creaks and comes down. Their radio is a very quiet box now.</summary>
     private void TopplesMast()
     {
@@ -642,6 +733,7 @@ public partial class Mission
             EventOps.Rescue => $"The army took {_prisonerName} from {village}. They're keeping {_prisonerName} in a bamboo cage at {where}, behind the checkpoint. Pick the lock (hold F) and walk {_prisonerName} home.",
             EventOps.Tax => $"The tax party is carrying {village}'s rice back along the road, {to}. Get beside the road first, let them come, spring it. The sergeant has the tax ledger: take it, and the rice goes home.",
             EventOps.Reprisal => $"Soldiers are on their way to punish {village}. It's {to}. Get there first and drive them off. When the first lot run into trouble, more will come.",
+            EventOps.GarrisonOp => GarrisonBriefing(to),
             _ => Kind.ToString(),
         };
     }
@@ -651,8 +743,28 @@ public partial class Mission
         EventOps.Rescue => $"{_prisonerName} is free. {(Event.Site >= 0 && Settlements.Current is { } t1 && Event.Site < t1.Sites.Count ? t1.Sites[Event.Site].Name : "The village")} will hear who did it.",
         EventOps.Tax => "The tax party won't be collecting anything. The rice is going home.",
         EventOps.Reprisal => $"{_site?.Name} is still standing, every house of it. They'll remember who came.",
+        EventOps.GarrisonOp => Event!.Detail switch
+        {
+            "motorpool" => "Their jeeps are scrap. No convoys, no tax runs, for days.",
+            "mast" => "Their mast is down. Every checkpoint in the valley is talking to itself.",
+            "prisoners" => "The cage is empty and the villages will hear who emptied it.",
+            _ => "HQ has the garrison's duty roster. Their next moves are on your map.",
+        },
         _ => KindDoneText(),
     };
+
+    private string GarrisonBriefing(string to)
+    {
+        string name = Garrison.Site?.Name ?? "the garrison";
+        string why = Event!.Detail switch
+        {
+            "motorpool" => "Burn their motor pool. No jeeps, no convoys, no tax runs: the villages get to keep their rice for a while. The jeeps are in the open shed on the east side.",
+            "mast" => "Bring down their radio mast in the north-west corner. Without it the checkpoints can't call for help, and nobody orders punishments.",
+            "prisoners" => $"They're holding villagers in a bamboo cage inside the wire: {string.Join(", ", DeadRecon.World.Region.GarrisonPrisoners.Take(4).Select(p => p.Split(" of ")[0]))}. Pick the lock; they'll find their own way home.",
+            _ => "The officer keeps the duty roster in his hut. Copy it, and HQ will know where the army goes next.",
+        };
+        return $"{name}, {to}. Sixteen men when it's full, a tower on every corner, a fence, two gates. {why} Get in, do it, get out. Going in quietly is a very good idea.";
+    }
 
     private string KindDoneText() => Kind switch
     {

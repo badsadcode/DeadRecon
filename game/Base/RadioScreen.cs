@@ -69,7 +69,7 @@ public partial class RadioScreen : Control
         int done = HomeBase.Saved?.Operations ?? 0;
         var rng = new RandomNumberGenerator { Seed = (ulong)(done * 7919 + (int)(HomeBase.Saved?.X ?? 0) * 13 + 101) };
         // Every kind except the first-day radio job (and "none"); three different ones each time.
-        var kinds = Mission.Info.Keys.Where(k => k is not (Mission.Op.None or Mission.Op.Radio)).ToList();
+        var kinds = Mission.Info.Keys.Where(k => k is not (Mission.Op.None or Mission.Op.Radio or Mission.Op.Garrison)).ToList();
         var list = new List<(Mission.Op, int)>();
         if (DeadRecon.Missions.Chains.Offer(done, rng) is { } chain) { list.Add((chain.Kind, chain.Seed)); kinds.Remove(chain.Kind); }
         // What's happening in the valley comes next (up to two cards); HQ's own ideas fill the rest.
