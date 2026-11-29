@@ -4,14 +4,14 @@ using Godot;
 namespace DeadRecon.World;
 
 /// <summary>
-/// Tom's sandbag runs (res://assets/sandbags_01..03.glb: three bags high, about 0.4 m, roughly 2 m long; 01 rough and
+/// Tom's sandbag runs (res://assets/props/sandbags/sandbags_01..03.glb: three bags high, about 0.4 m, roughly 2 m long; 01 rough and
 /// straight, 02 neat and straight, 03 curved). <see cref="Run"/> lays them along a line, following the ground, as many
 /// runs high as you ask (two make a waist-high wall), with a random variant per section, sometimes turned round, and
 /// a collision box per section. Missing files: <see cref="Available"/> is false and callers keep their old boxes.
 /// </summary>
 public static class Sandbags
 {
-    private static readonly string[] Files = { "res://assets/sandbags_01.glb", "res://assets/sandbags_02.glb", "res://assets/sandbags_03.glb" };
+    private static readonly string[] Files = { "res://assets/props/sandbags/sandbags_01.glb", "res://assets/props/sandbags/sandbags_02.glb", "res://assets/props/sandbags/sandbags_03.glb" };
     private static PackedScene?[]? _scenes;
     private static Aabb[] _boxes = Array.Empty<Aabb>();
 

@@ -18,6 +18,8 @@ obj/
 !/assets/textures/
 /assets/textures/*
 !/assets/textures/buildings/
+# ...and small props (sandbags and friends)
+!/assets/props/
 
 # Sound previews exported by --soundtest
 /tools/sounds/
