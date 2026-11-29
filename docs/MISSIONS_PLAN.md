@@ -322,5 +322,9 @@ Each step is playable on its own.
    position. Searchers of the same spot spread 7 m apart in a line. Night: torches (their beam lights you up for
    them; you see them coming) and one flare per contact (a minute apart) lighting 55 m round your position for ~28 s.
    Patrol dogs: about a third of road patrols walk with one, ranging ahead of the first man.
-9. **Chains:** The Colonel, The Rice Tax, The Pilot.
+9. **Chains:** The Colonel, The Rice Tax, The Pilot. **Done (2026-11-29):** `game/Mission/Chains.cs`, built from the existing operations.
+   The Colonel (steal the papers -> eavesdrop for his route -> ambush his escort: 4 men, 8 if the camp spotted you in
+   part 1), The Rice Tax (photograph the camp -> bring down its mast -> hold the village), The Pilot (the wreck is
+   empty, drag marks -> rescue Lieutenant Hale from a cage). After two operations the radio sometimes offers a chain;
+   one card is kept for its next part. HQ tells the story in the radio log; finishing pays extra. Progress in base.json.
 10. Later: vehicles, bridges, grenades, the market town, co-op.

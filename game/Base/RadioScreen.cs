@@ -71,7 +71,8 @@ public partial class RadioScreen : Control
         // Every kind except the first-day radio job (and "none"); three different ones each time.
         var kinds = Mission.Info.Keys.Where(k => k is not (Mission.Op.None or Mission.Op.Radio)).ToList();
         var list = new List<(Mission.Op, int)>();
-        for (int k = 0; k < 3; k++)
+        if (DeadRecon.Missions.Chains.Offer(done, rng) is { } chain) { list.Add((chain.Kind, chain.Seed)); kinds.Remove(chain.Kind); }
+        for (int k = list.Count; k < 3; k++)
         {
             var kind = kinds[rng.RandiRange(0, kinds.Count - 1)];
             kinds.Remove(kind);
@@ -164,8 +165,9 @@ public partial class RadioScreen : Control
             DrawRect(r, UiStyle.Panel);
             DrawRect(new Rect2(r.Position, new Vector2(r.Size.X, 3)), new Color(UiStyle.Amber, .7f));
             UiStyle.Text(this, r.Position + new Vector2(24, 48), Mission.NameFor(seed).ToUpper(), 20, UiStyle.Ink, bold: true);
-            UiStyle.Text(this, r.Position + new Vector2(24, 78), Mission.Describe(kind).ToUpper(), 14, UiStyle.Amber, bold: true);
-            string blurb = Mission.Info[kind].Blurb;
+            var ch = DeadRecon.Missions.Chains.OfferFor(seed) is { } co ? (DeadRecon.Missions.Chains.Get(co.Id), co.Part) : (null, 0);
+            UiStyle.Text(this, r.Position + new Vector2(24, 78), ch.Item1 is { } cc ? $"{cc.Name.ToUpper()}  ·  PART {ch.Item2 + 1} OF {cc.Parts.Length}  ·  {Mission.Describe(kind).ToUpper()}" : Mission.Describe(kind).ToUpper(), 14, UiStyle.Amber, bold: true);
+            string blurb = ch.Item1 is { } c2 ? c2.Parts[ch.Item2].Radio + (ch.Item2 == c2.Parts.Length - 1 ? $"  (Finishing it pays {c2.FinalPay} more.)" : "") : Mission.Info[kind].Blurb;
             DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 120), blurb, HorizontalAlignment.Left, r.Size.X - 48, 16, -1, UiStyle.Ink);
             float hour = Mission.TwistsFor(kind, seed).Hour;
             UiStyle.Text(this, r.Position + new Vector2(24, 300), $"SETS OFF   {(int)hour:00}:{(int)(hour % 1 * 60):00}  ({TimeOfDay.Describe(hour)})", 14, UiStyle.Dim);

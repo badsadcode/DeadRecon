@@ -34,6 +34,12 @@ public partial class Mission : Node3D
     public static Mission? Current { get; private set; }
     /// <summary>The operation the radio picked for the next time the jungle loads (kind, seed).</summary>
     public static (Op Kind, int Seed)? Next;
+    /// <summary>The chain the next operation belongs to (Chains.cs), if any.</summary>
+    public static (string Id, int Part)? NextChain;
+    public string? ChainId;
+    public int ChainPart;
+    /// <summary>The camp raised the alarm at some point (chains remember it).</summary>
+    public bool CampSpotted => Guards.Take(_campGuards).Any(g => IsInstanceValid(g) && g.TimesAlerted > 0);
 
     public BakedWorld World = null!;
     public Walker Player = null!;
@@ -154,6 +160,7 @@ public partial class Mission : Node3D
         _why = intel.Why;
         var prisoners = DeadRecon.Data.Content.Strings("soldier_names", Prisoners);
         _prisonerName = prisoners[_rng.RandiRange(0, prisoners.Length - 1)];
+        if (ChainId == "pilot") _prisonerName = "Lieutenant Hale";
         TreeScatter.Clearings.Clear();
         if (kind == Op.None) { State = Phase.Complete; GD.Print("[mission] at home: no operation"); return; }
         Mods = TwistsFor(kind, seed);
@@ -820,6 +827,7 @@ public partial class Mission : Node3D
             for (int k = 0; k < reward; k++) if (kit.Add(ItemDef.Supplies, 1, quiet: true)) got++;
             Hud($"Reward: {got} building supplies{(got < reward ? " (no room for the rest)" : "")}");
         }
+        Chains.PartDone(this);
         _bonusMade = BonusesMade();
         int extra = _bonusMade.Sum(BonusPay);
         if (extra > 0 && Kit.Current is { } kit2)
@@ -887,7 +895,7 @@ public partial class Mission : Node3D
         {
             Kind = Kind.ToString(), Seed = Seed, Step = StepIndex, Elapsed = Elapsed, Hour = TimeOfDay.Current?.Hour ?? StartHour,
             X = Player.GlobalPosition.X, Y = Player.GlobalPosition.Y, Z = Player.GlobalPosition.Z, Yaw = Player.Rotation.Y,
-            Health = Player.Health, Reinforced = _reinforced, Loud = Loud,
+            Health = Player.Health, Reinforced = _reinforced, Loud = Loud, ChainId = ChainId ?? "", ChainPart = ChainPart,
             PlannedX = PlannedFrom.X, PlannedY = PlannedFrom.Y, PlannedZ = PlannedFrom.Z,
         };
         for (int i = 0; i < Math.Min(_campGuards, Guards.Count); i++)
@@ -988,6 +996,7 @@ public partial class Mission : Node3D
             string where = $"a small enemy camp, about {campDist:0} m {Compass(Camp - Player.GlobalPosition)} of you";
             string job = BriefingJob(where);
             string after = Kind == Op.Radio ? "" : ExtractHome ? "Then come home.\n\n" : "Then get to the landing zone. Look for the green smoke.\n\n";
+            if (Chains.Get(ChainId) is { } chain) job = $"{chain.Name.ToUpper()}, PART {ChainPart + 1} OF {chain.Parts.Length}\n{chain.Parts[ChainPart].Briefing}\n\n{job}";
             _panel.Text =
                 $"{OperationName.ToUpper()}   ·   {Describe(Kind).ToUpper()}\n\n{job}\n\n{after}" +
                 $"Insertion at {(int)StartHour:00}:{(int)(StartHour % 1 * 60):00} ({TimeOfDay.Describe(StartHour)}). " +

@@ -29,6 +29,8 @@ public sealed class OperationSave
     public List<float[]> Dead { get; set; } = new();
     public bool Reinforced { get; set; }
     public bool Loud { get; set; }
+    public string ChainId { get; set; } = "";
+    public int ChainPart { get; set; }
 
     /// <summary>Handed straight to the next scene load (tests: a save that never touches the disk).</summary>
     public static OperationSave? Pending;

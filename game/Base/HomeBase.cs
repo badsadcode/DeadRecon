@@ -75,6 +75,11 @@ public partial class HomeBase : Node3D
         public float Yaw { get; set; }
         public List<string> Built { get; set; } = new();
         public int Operations { get; set; }
+        /// <summary>Mission chains (Chains.cs): the one in progress, its next part, what happened, the ones finished.</summary>
+        public string ChainId { get; set; } = "";
+        public int ChainPart { get; set; }
+        public List<string> ChainFlags { get; set; } = new();
+        public List<string> ChainsDone { get; set; } = new();
         public bool CrateUsed { get; set; }
     }
 

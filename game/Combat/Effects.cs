@@ -226,7 +226,7 @@ public static partial class Effects
         };
         scene.AddChild(drops);
         drops.GlobalTransform = new Transform3D(basis, at);
-        context.GetTree().CreateTimer(1).Timeout += () => { mist.QueueFree(); drops.QueueFree(); };
+        context.GetTree().CreateTimer(1).Timeout += () => { if (GodotObject.IsInstanceValid(mist)) mist.QueueFree(); if (GodotObject.IsInstanceValid(drops)) drops.QueueFree(); };
 
         if (!sound) return;
         _thud ??= Thud();

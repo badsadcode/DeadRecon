@@ -171,7 +171,7 @@ public partial class Mission
                 Part(new Vector3(.12f, 1.1f, 1), new Vector3(0, 1.1f, -2.6f), new Vector3(0, 0, .3f), olive);             // tail fin
                 AddChild(Smoke(Ground(Camp, .8f), new Color(.15f, .14f, .13f, .5f), 2.5f));
                 var faces = SoldierBody.Catalogue();
-                if (faces.Count > 0)
+                if (faces.Count > 0 && ChainId != "pilot")
                 {
                     _pilot = new Villager
                     {
@@ -295,7 +295,9 @@ public partial class Mission
     private void SendPatrol()
     {
         if (SpawnGuard == null || _route.Count < 2) return;
-        for (int k = 0; k < 4; k++)
+        int escort = ChainId == "colonel" ? (Chains.Flag("colonel", "spotted") ? 8 : 4) : 4;
+        if (ChainId == "colonel") Hud(escort > 4 ? "Radio: he heard you were asking about him. He's brought friends. Lots." : "Radio: the Colonel's on the road. Four men with him.");
+        for (int k = 0; k < escort; k++)
         {
             int start = k;
             var g = SpawnGuard(_route[0] - (_route[1] - _route[0]).Normalized() * k * 3, false, guard =>
@@ -303,7 +305,7 @@ public partial class Mission
                 guard.Route = _route; guard.RouteStart = 0; guard.Home = _route[0];
             });
             Guards.Add(g); _targets.Add(g);
-            if (k == 0) { _leader = g; g.Leader = true; }
+            if (k == 0) { _leader = g; g.Leader = true; if (ChainId == "colonel") g.Name = "Colonel_Vang"; }
         }
         GD.Print($"[mission] the patrol sets off, {Flat(_route[0] - Camp):0} m up the road");
     }
@@ -378,6 +380,15 @@ public partial class Mission
                 {
                     Who = () => _leader, What = "take the patrol leader's map case", Prompt = "Take his map case", Label = "MAP CASE",
                     Done = () => { Kit.Current?.AddIntel("the patrol leader's map case"); Hud("Got the map case. Get it home."); },
+                };
+                yield return new GetOut();
+                break;
+            case Op.Pilot when ChainId == "pilot":
+                yield return new GoTo { At = Camp, Radius = 14, What = "find the crash site", Label = "CRASH" };
+                yield return new Hold
+                {
+                    At = () => Ground(Camp, .8f), What = "search the wreck for Lieutenant Hale", Label = "WRECK", Seconds = 4, Verb = "searching",
+                    Done = () => Hud("Empty. Blood on the seat, drag marks, boot prints heading off. They've taken him. Get home: HQ will find out where."),
                 };
                 yield return new GetOut();
                 break;

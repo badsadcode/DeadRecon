@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest"));
 		DeadRecon.People.Support.Persist = !testing;   // tests neither read nor write your saved villages
 		DeadRecon.People.Support.Load(_world.Name);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -154,10 +154,16 @@ public partial class Main : Node3D
 		OperationSave? resume = OperationSave.Pending ?? (Mission.Next == null && !_carryOnOp ? OperationSave.Load() : null);
 		OperationSave.Pending = null;
 		var planFrom = spawn.position;
-		if (Mission.Next is { } next) { op = next.Kind; seed = next.Seed; Mission.Next = null; OperationSave.Clear(); }
+		if (Mission.Next is { } next)
+		{
+			op = next.Kind; seed = next.Seed; Mission.Next = null; OperationSave.Clear();
+			if (Mission.NextChain is { } nc) { _mission.ChainId = nc.Id; _mission.ChainPart = nc.Part; }
+			Mission.NextChain = null;
+		}
 		else if (resume != null && Enum.TryParse<Mission.Op>(resume.Kind, out var resumeOp) && resumeOp != Mission.Op.None)
 		{
 			op = resumeOp; seed = resume.Seed;
+			if (resume.ChainId != "") { _mission.ChainId = resume.ChainId; _mission.ChainPart = resume.ChainPart; }
 			planFrom = new Vector3(resume.PlannedX, resume.PlannedY, resume.PlannedZ);
 			spawn = (new Vector3(resume.X, Math.Max(resume.Y, _world.HeightAt(resume.X, resume.Z)) + .2f, resume.Z), Mathf.RadToDeg(resume.Yaw));
 			_spawn = spawn;
@@ -319,6 +325,7 @@ public partial class Main : Node3D
 			StartOperation = (kind, opSeed) =>
 			{
 				Mission.Next = (kind, opSeed);
+				Mission.NextChain = DeadRecon.Missions.Chains.OfferFor(opSeed);
 				_lastHour = null;
 				GetTree().ReloadCurrentScene();
 			},
@@ -416,6 +423,7 @@ public partial class Main : Node3D
 		if (Arg("windtest", "") != "") _ = RunWindTest(Arg("windtest", ""));
 		if (Arg("dogtest", "") != "") _ = RunDogTest(Arg("dogtest", ""));
 		if (Arg("tacticstest", "") != "") _ = RunTacticsTest(Arg("tacticstest", ""));
+		if (Arg("chaintest", "") != "") _ = RunChainTest(Arg("chaintest", ""));
 		string sbTest = Arg("squadbasetest", "");
 		if (sbTest != "") _ = RunSquadBaseTest(sbTest);
 		string opTest = Arg("optest", "");
@@ -1653,6 +1661,74 @@ public partial class Main : Node3D
 		await Seconds(10);
 		GD.Print($"[tactics] the dog is {dog.GlobalPosition.DistanceTo(handler.GlobalPosition):0.0} m from its handler (who walked {handler.GlobalPosition.DistanceTo(camp):0} m from camp)");
 		GetTree().Quit();
+	}
+
+	private static int _chainStage;
+
+	/// <summary>Chains: the radio offers the Colonel's first part; finishing it spotted doubles his escort in the ambush;
+	/// the Pilot's first part is an empty wreck; HQ tells the story in the radio log.</summary>
+	private async Task RunChainTest(string dir)
+	{
+		Directory.CreateDirectory(dir);
+		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		async Task Seconds(double t) => await ToSignal(GetTree().CreateTimer(t), SceneTreeTimer.SignalName.Timeout);
+		_walker.Invulnerable = true;
+		for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+		switch (_chainStage)
+		{
+			case 0:
+			{
+				// A home, two operations done, the Colonel under way.
+				var at = _mission.Camp + new Vector3(320, 0, 0); at.Y = _world.HeightAt(at.X, at.Z);
+				for (int k = 0; k < 20 && DeadRecon.Base.HomeBase.Saved == null; k++) { DeadRecon.Base.HomeBase.Establish(at + new Vector3(k * 15, 0, 0), 0, _world); }
+				var home = DeadRecon.Base.HomeBase.Saved!;
+				home.Operations = 2; home.ChainId = "colonel"; home.ChainPart = 0;
+				var offers = DeadRecon.Base.RadioScreen.Offers();
+				var first = DeadRecon.Missions.Chains.OfferFor(offers[0].Seed);
+				GD.Print($"[chaintest] radio offers: {string.Join(", ", offers.Select(o => o.Kind))}; first card is {first?.Id} part {first?.Part + 1}");
+				// Do part 1 (this operation stands in for it), and get spotted doing it.
+				_mission.ChainId = "colonel"; _mission.ChainPart = 0;
+				var g = _mission.Guards[0]; g.TakeHit(1, g.GlobalPosition + Vector3.Up, g.GlobalPosition + Vector3.Right);
+				GD.Print($"[chaintest] camp spotted you: {_mission.CampSpotted}");
+				DeadRecon.Missions.Chains.PartDone(_mission);
+				DeadRecon.Missions.Chains.PartDone(new Mission { ChainId = "colonel", ChainPart = 1 });
+				GD.Print($"[chaintest] now: {home.ChainId} part {home.ChainPart + 1}; flags {string.Join(",", home.ChainFlags)}");
+				GD.Print($"[chaintest] radio log: {string.Join(" | ", DeadRecon.Base.Chatter.Log.TakeLast(2).Select(l => l.Text))}");
+				Mission.Next = (Mission.Op.Ambush, 777); Mission.NextChain = ("colonel", 2);
+				_chainStage = 1; GetTree().ReloadCurrentScene(); return;
+			}
+			case 1:
+			{
+				GD.Print($"[chaintest] the ambush: chain {_mission.ChainId} part {_mission.ChainPart + 1}");
+				_mission.TestTakeIntel();   // into position, and the escort sets off
+				await Seconds(1);
+				int escort = _mission.Guards.Count;
+				GD.Print($"[chaintest] the Colonel's escort: {escort} men (spotted earlier: {DeadRecon.Missions.Chains.Flag("colonel", "spotted")}); leader {_mission.Guards.FirstOrDefault()?.Name}");
+				foreach (var x in _mission.Guards.ToList()) x.TakeHit(1000, x.GlobalPosition + Vector3.Up, x.GlobalPosition + Vector3.Right);
+				_mission.TestTakeIntel();
+				var ex = _mission.Extraction; _walker.SetFlying(false); _walker.GlobalPosition = ex with { Y = _world.HeightAt(ex.X, ex.Z) + .5f };
+				for (int f = 0; f < 900 && !_terrain.HasCollisionAt(ex); f++) await Frames(1);
+				await Seconds(3);
+				var home = DeadRecon.Base.HomeBase.Saved!;
+				GD.Print($"[chaintest] after the ambush: {_mission.State}; chain now '{home.ChainId}', done: {string.Join(",", home.ChainsDone)}");
+				GD.Print($"[chaintest] radio log: {DeadRecon.Base.Chatter.Log.Last().Text}");
+				Mission.Next = (Mission.Op.Pilot, 555); Mission.NextChain = ("pilot", 0);
+				_chainStage = 2; GetTree().ReloadCurrentScene(); return;
+			}
+			default:
+			{
+				GD.Print($"[chaintest] the Pilot, part 1: {_mission.Steps.Count} steps: {_mission.Objective()}; a pilot to find: {_mission.Escorts.Count}");
+				_mission.TestTakeIntel();
+				GD.Print($"[chaintest] after the wreck: {_mission.Objective()}");
+				var ex = _mission.Extraction; _walker.SetFlying(false); _walker.GlobalPosition = ex with { Y = _world.HeightAt(ex.X, ex.Z) + .5f };
+				for (int f = 0; f < 900 && !_terrain.HasCollisionAt(ex); f++) await Frames(1);
+				await Seconds(3);
+				var home = DeadRecon.Base.HomeBase.Saved!;
+				GD.Print($"[chaintest] {_mission.State}; chain {home.ChainId} part {home.ChainPart + 1}; next card: {DeadRecon.Missions.Chains.Offer(home.Operations, new RandomNumberGenerator())?.Kind}");
+				GD.Print($"[chaintest] radio log: {DeadRecon.Base.Chatter.Log.Last().Text}");
+				GetTree().Quit(); return;
+			}
+		}
 	}
 
 	private static int _resumeStage;
