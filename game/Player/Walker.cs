@@ -40,7 +40,11 @@ public partial class Walker : CharacterBody3D, IDamageable
     /// <summary>Seconds since you shouted for help (villagers who like you come running if they hear it).</summary>
     public float SinceShout { get; private set; } = 99;
     public bool Spottable => !Dead || (Down && SinceShot < 8);
-    public bool CanShoot => !Dead || (Down && Wound == WoundLevel.Light);
+    public bool CanShoot => Seat == null && (!Dead || (Down && Wound == WoundLevel.Light));
+    /// <summary>Riding in a vehicle: the vehicle moves you; you can look around, not walk or shoot.</summary>
+    public Node3D? Seat;
+    /// <summary>The vehicle turned under you: turn the view with it.</summary>
+    public void TurnBy(float radians) { _yaw += radians; ApplyLook(); }
     public bool CanCrawl => Down && Wound != WoundLevel.Critical && _selfDress <= 0;
     public bool SelfDressing => _selfDress > 0;
     public event Action? WentDown;
@@ -421,6 +425,16 @@ public partial class Walker : CharacterBody3D, IDamageable
             (Input.IsPhysicalKeyPressed(Key.S) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.W) ? 1 : 0));
         bool fast = Input.IsPhysicalKeyPressed(Key.Shift) && !Aiming;   // Shift while aiming holds your breath instead
 
+        if (Seat != null)
+        {
+            // In a seat: eyes at a sitting height, no walking; the vehicle places us.
+            _eye = Mathf.MoveToward(_eye, .82f, dt * 3);   // sitting up, eyes over the steering wheel
+            Camera.Position = new Vector3(0, _eye, 0);
+            ApplyLook();
+            Velocity = Vector3.Zero;
+            Crouching = false; Running = false;
+            return;
+        }
         if (Flying)
         {
             var look = Camera.GlobalTransform.Basis;

@@ -159,7 +159,7 @@ public partial class Weapon : Node3D
     {
         if (!Loaded) return;
         // Down too badly to shoot: the rifle drops out of view.
-        Visible = !Walker.Down || Walker.CanShoot;
+        Visible = (!Walker.Down || Walker.CanShoot) && Walker.Seat == null;   // (put away while you drive)
         float dt = (float)delta;
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
         bool wantAim = _forceAim || (captured && Input.IsMouseButtonPressed(MouseButton.Right) && !Reloading);
@@ -188,7 +188,7 @@ public partial class Weapon : Node3D
         bool newPull = trigger && !_triggerWasDown;
         _triggerWasDown = trigger;
         if (captured && trigger && (Automatic || newPull) && !Walker.FireLockedUntilRelease && _cooldown <= 0 && !Reloading) Fire();
-        if (captured && Input.IsPhysicalKeyPressed(Key.V) && !_vWasDown && Def.Auto) { Automatic = !Automatic; _click.Play(); }
+        if (captured && Walker.Seat == null && Input.IsPhysicalKeyPressed(Key.V) && !_vWasDown && Def.Auto) { Automatic = !Automatic; _click.Play(); }
         _vWasDown = Input.IsPhysicalKeyPressed(Key.V);
         // G: hit them with it. Any gun has a butt.
         bool g = captured && Input.IsPhysicalKeyPressed(Key.G);

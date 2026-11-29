@@ -381,6 +381,7 @@ public partial class TerrainStreamer : Node3D
             data[j * n + i] = World.Ground(gx0 + i, gz0 + j) / s; // the shape is scaled by the spacing below
         var shape = new HeightMapShape3D { MapWidth = n, MapDepth = n, MapData = data };
         var body = new StaticBody3D();
+        body.AddToGroup("terrain");   // (vehicles checking for things they're stuck in ignore the ground itself)
         var col = new CollisionShape3D { Shape = shape, Scale = new Vector3(s, s, s) };
         body.AddChild(col);
         body.Position = new Vector3(World.SampleToWorld(gx0) + cells * s * .5f, 0, World.SampleToWorld(gz0) + cells * s * .5f);

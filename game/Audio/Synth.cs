@@ -84,6 +84,27 @@ public static class Synth
     public enum Surface { Leaves, Mud, Water, Dirt, Wood }
 
     /// <summary>One footstep (several variants per surface so a walk doesn't sound like a metronome).</summary>
+    /// <summary>A jeep engine, looped: a four-cylinder thrum (firing pulses at 30 Hz, their harmonics through a
+    /// low-pass), exhaust noise, a little roughness. Pitch is the revs (the player's PitchScale).</summary>
+    public static AudioStreamWav Engine() => Cached("engine", () =>
+    {
+        const float Len = 1f;   // one second, a whole number of firing cycles: loops cleanly
+        int n = (int)(Rate * Len);
+        var s = new float[n];
+        var rng = new Random(9);
+        var lp = Biquad.LowPass(420); var hiss = Biquad.BandPass(900, .7f);
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)Rate;
+            float ph = (t * 30) % 1;                                  // 30 firings a second
+            float pulse = MathF.Exp(-ph * 9) * (1 + .15f * MathF.Sin(t * MathF.Tau * 2));   // a slight lope
+            float noise = (float)rng.NextDouble() * 2 - 1;
+            s[i] = lp.Run(pulse * 2 - .3f + noise * .25f) * 1.6f + hiss.Run(noise) * .12f * pulse
+                 + MathF.Sin(t * MathF.Tau * 60) * .12f;
+        }
+        return ToWav(s, Rate, true, .8f);
+    });
+
     public static AudioStreamWav Step(Surface surface, int variant) => Cached($"step{surface}{variant}", () =>
     {
         var rng = new Random(1000 * (int)surface + variant);

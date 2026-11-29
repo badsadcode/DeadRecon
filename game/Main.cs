@@ -82,7 +82,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest"));
 		DeadRecon.People.Support.Persist = !testing;   // tests neither read nor write your saved villages
 		DeadRecon.People.Support.Load(_world.Name);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -248,6 +248,10 @@ public partial class Main : Node3D
 		};
 		_mission.Trees = _trees;
 		AddChild(_mission);
+		// Jeeps (docs/VEHICLES_PLAN.md): yours where you left them, one at each checkpoint, maybe one at the camp.
+		var jeeps = new Node3D { Name = "Jeeps" };
+		AddChild(jeeps);
+		DeadRecon.Vehicles.VehicleSaves.Spawn(jeeps, _walker, _world, _terrain, _towns, Mission.HasCamp(op) && !testing ? _mission.Camp : null, seed);
 		if (resume != null) _mission.Resume(resume);
 		// Village people. Guards they ask you to deal with (checkpoints) are spawned through here.
 		_life = new DeadRecon.People.VillageLife
@@ -424,6 +428,7 @@ public partial class Main : Node3D
 		if (Arg("dogtest", "") != "") _ = RunDogTest(Arg("dogtest", ""));
 		if (Arg("tacticstest", "") != "") _ = RunTacticsTest(Arg("tacticstest", ""));
 		if (Arg("chaintest", "") != "") _ = RunChainTest(Arg("chaintest", ""));
+		if (Arg("jeeptest", "") != "") _ = RunJeepTest(Arg("jeeptest", ""));
 		string sbTest = Arg("squadbasetest", "");
 		if (sbTest != "") _ = RunSquadBaseTest(sbTest);
 		string opTest = Arg("optest", "");
@@ -1660,6 +1665,59 @@ public partial class Main : Node3D
 		_walker.SetFlying(true); _walker.GlobalPosition = camp + new Vector3(0, 80, 0);
 		await Seconds(10);
 		GD.Print($"[tactics] the dog is {dog.GlobalPosition.DistanceTo(handler.GlobalPosition):0.0} m from its handler (who walked {handler.GlobalPosition.DistanceTo(camp):0} m from camp)");
+		GetTree().Quit();
+	}
+
+	/// <summary>The jeep: a checkpoint's jeep, get in, drive down the road, steer, drive into the trees, a guard hears
+	/// it, get out. Photos from outside and from the driver's seat.</summary>
+	private async Task RunJeepTest(string dir)
+	{
+		Directory.CreateDirectory(dir);
+		async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		async Task Seconds(double t) => await ToSignal(GetTree().CreateTimer(t), SceneTreeTimer.SignalName.Timeout);
+		async Task Shot(string name)
+		{
+			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+			GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+		}
+		void Key(Godot.Key k, bool down) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = down });
+		async Task Tap(Godot.Key k) { Key(k, true); await Frames(3); Key(k, false); await Frames(3); }
+		_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+		_time.Frozen = true; _time.Hour = 10;
+		_walker.Invulnerable = true;
+		Input.MouseMode = Input.MouseModeEnum.Captured;
+		foreach (var g in _guards) { g.SetPhysicsProcess(false); g.SetProcess(false); }
+		for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+		var jeep = DeadRecon.Vehicles.Jeep.All.OrderBy(j => j.GlobalPosition.DistanceTo(_walker.GlobalPosition)).First();
+		var jp = jeep.GlobalPosition;
+		_walker.SetFlying(true); _walker.GlobalPosition = jp + Vector3.Up * 15;
+		for (int f = 0; f < 2400 && (_trees.Pending > 0 || !_terrain.Settled || !_terrain.HasCollisionAt(jp)); f++) await Frames(1);
+		await Seconds(2);
+		var cam = new Camera3D { Fov = 60 }; AddChild(cam);
+		cam.GlobalPosition = jeep.GlobalPosition + jeep.GlobalTransform.Basis * new Vector3(4, 2, 6); cam.LookAt(jeep.GlobalPosition + Vector3.Up); cam.MakeCurrent();
+		await Shot("1_parked");
+		_walker.SetFlying(false);
+		_walker.GlobalPosition = jeep.GlobalPosition + jeep.GlobalTransform.Basis.X * 1.5f + Vector3.Up * .3f;
+		_walker.Camera.MakeCurrent();
+		await Frames(3);
+		await Tap(Godot.Key.F);
+		_walker.Look(Mathf.RadToDeg(jeep.Rotation.Y) + 180, -6);   // look ahead, through the windscreen
+		var start = jeep.GlobalPosition;
+		Key(Godot.Key.W, true); await Seconds(5); Key(Godot.Key.W, false);
+		GD.Print($"[jeeptest] on the road, 5 s: {jeep.LinearVelocity.Length() * 3.6f:0} km/h, {start.DistanceTo(jeep.GlobalPosition):0} m; windscreen dirt {jeep.Dirt:0.00}");
+		await Shot("2_driver_clean");
+		// Mud and rain, wipers going.
+		_weather.SetNow(Weather.Kind.Rain); jeep.TestDirt(.6f);
+		Key(Godot.Key.W, true); await Seconds(2.5);
+		await Shot("3_driver_mud_rain");
+		await Tap(Godot.Key.V);
+		await Seconds(1.5);
+		await Shot("4_chase_camera");
+		Key(Godot.Key.W, false);
+		await Tap(Godot.Key.V);
+		Key(Godot.Key.Space, true); await Seconds(3); Key(Godot.Key.Space, false);
+		await Tap(Godot.Key.F);
+		GD.Print($"[jeeptest] out: driving {DeadRecon.Vehicles.Jeep.Driving != null}, {_walker.GlobalPosition.DistanceTo(jeep.GlobalPosition):0.0} m from it; camera is yours {_walker.Camera.Current}");
 		GetTree().Quit();
 	}
 

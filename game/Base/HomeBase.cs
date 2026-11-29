@@ -80,6 +80,8 @@ public partial class HomeBase : Node3D
         public int ChainPart { get; set; }
         public List<string> ChainFlags { get; set; } = new();
         public List<string> ChainsDone { get; set; } = new();
+        /// <summary>Jeeps you've driven, where you left them: x, y, z, yaw.</summary>
+        public List<float[]> Jeeps { get; set; } = new();
         public bool CrateUsed { get; set; }
     }
 
