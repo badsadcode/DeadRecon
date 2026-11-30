@@ -32,10 +32,10 @@ public partial class Mission
         }
     }
 
-    public static Twists TwistsFor(Op kind, int seed)
+    public static Twists TwistsFor(Op kind, int seed, string setting = "")
     {
         var rng = new RandomNumberGenerator { Seed = (ulong)seed * 4099 + 17 };
-        bool camp = HasCamp(kind);
+        bool camp = HasCamp(kind) && setting == "";
         // Time: mostly day, sometimes dawn mist, sometimes night.
         float r = rng.Randf();
         var (time, hour) = r < .12f ? ("dawn, in the mist", 5.6f) : r < .78f ? ("daylight", TimeOfDay.StartHourFor(seed) is var h && h is > 7 and < 17 ? h : 9.5f)
@@ -92,7 +92,7 @@ public partial class Mission
     /// one of the patrollers (search him: keys and orders style).</summary>
     private void BuildBonuses()
     {
-        if (Mods.Bonuses.Contains(Bonus.Stash) && HasCamp(Kind))
+        if (Mods.Bonuses.Contains(Bonus.Stash) && Camped)
         {
             float a = _rng.Randf() * MathF.Tau, d = _rng.RandfRange(24, 34);
             var at = Ground(Camp + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * d, .25f);

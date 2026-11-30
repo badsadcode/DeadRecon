@@ -33,7 +33,11 @@
 > them (a villager, not a soldier; they go home, not to your camp). The card and briefing say why. Taking one
 > **claims** the act: it waits while you're on the way. Win and the region hears (the act foiled, the rice home, the
 > prisoner released, the village celebrating); fail and the act carries on. Saved operations remember their event.
-> Test: `--eventtest=<dir>`. Not yet: the 2-3 *settings* per operation kind (rescue from a village hut or a moving
+> Test: `--eventtest=<dir>`. **Settings, first set (1 Dec 2026):** `Mission.Setting`, picked from the seed and
+> shown on the radio card: Intel "courier" (a courier and two men on a road; take his dispatch case), Prisoner "hut"
+> (a guarded pen at the edge of a wary village), Ambush "rest" (a patrol resting at a landmark), Officer "convoy" (an
+> officer's car and an escort jeep). Chains and valley events keep their usual places; tests too (`--setting=` to
+> force one; `--settingtest`). Earlier note: (rescue from a village hut or a moving
 > jeep, intel from a courier), and details read from the world state (alert army: more men).
 
 > **Points of interest (30 Nov 2026), from Tom's play-test ("the jungle feels a bit empty").** `game/World/Landmarks.cs`:

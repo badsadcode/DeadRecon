@@ -83,7 +83,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -191,7 +191,10 @@ public partial class Main : Node3D
 			DeadRecon.World.Region.TestGarrisonPrisoner("Young Kiet of Bobai");
 			DeadRecon.World.Region.TestGarrisonPrisoner("Sister Lan of Maekai");
 		}
+		if (Arg("setting", "") is { Length: > 0 } forcedSetting) Mission.ForceSetting = forcedSetting;
+		else if (testing) Mission.ForceSetting = "";   // (tests are written against the usual places)
 		_mission.Plan(seed, planFrom, op);
+		Mission.ForceSetting = null;
 		_mission.StartHour = resume != null ? resume.Hour
 			: op == Mission.Op.None ? (TimeOfDay.Current?.Hour ?? _lastHour ?? TimeOfDay.StartHourFor(seed)) : _mission.Mods.Hour;
 		if (DeadRecon.Base.HomeBase.Position is { } homePos) TreeScatter.Clearings.Add((new Vector2(homePos.X, homePos.Z), DeadRecon.Base.HomeBase.Radius + 4));
@@ -228,7 +231,7 @@ public partial class Main : Node3D
 			g.Edgy = _mission.Mods.Jumpy;
 			return g;
 		}
-		if (Mission.HasCamp(op))
+		if (_mission.Camped)
 		{
 		_guard = AddGuard(_mission.Camp + new Vector3(0, 0, -2), sentry: false);
 		var sentryGuard = AddGuard(_mission.Desk + new Vector3(-.8f, 0, 1.6f), sentry: true);
@@ -270,7 +273,7 @@ public partial class Main : Node3D
 		// Jeeps (docs/VEHICLES_PLAN.md): yours where you left them, one at each checkpoint, maybe one at the camp.
 		var jeeps = new Node3D { Name = "Jeeps" };
 		AddChild(jeeps);
-		DeadRecon.Vehicles.VehicleSaves.Spawn(jeeps, _walker, _world, _terrain, _towns, Mission.HasCamp(op) && !testing ? _mission.Camp : null, seed);
+		DeadRecon.Vehicles.VehicleSaves.Spawn(jeeps, _walker, _world, _terrain, _towns, _mission.Camped && !testing ? _mission.Camp : null, seed);
 		if (resume != null) _mission.Resume(resume);
 		// Village people. Guards they ask you to deal with (checkpoints) are spawned through here.
 		_life = new DeadRecon.People.VillageLife
@@ -477,6 +480,7 @@ public partial class Main : Node3D
 		if (Arg("slottest", "") != "") _ = RunSlotTest(Arg("slottest", ""));
 		if (Arg("garrisontest", "") != "") _ = RunGarrisonTest(Arg("garrisontest", ""));
 		if (Arg("gopstest", "") != "") _ = RunGarrisonOpTest(Arg("gopstest", ""));
+		if (Arg("settingtest", "") != "") _ = RunSettingTest(Arg("settingtest", ""));
 		if (Arg("snaketest", "") != "") _ = RunSnakeTest(Arg("snaketest", ""));
 		if (Arg("rocktest", "") != "") _ = RunRockTest(Arg("rocktest", ""));
 		if (Arg("resumetest", "") != "") _ = RunResumeTest(Arg("resumetest", ""));
@@ -2979,6 +2983,44 @@ public partial class Main : Node3D
 	/// what the valley makes of it.</summary>
 	/// <summary>One garrison job (run with --op=Garrison --garrisonjob=...): the briefing, the target up close, the
 	/// job done step by step (charges go off, the cage opens), and what the valley makes of it.</summary>
+	/// <summary>One operation in one setting (--op=... --setting=...): where it went, a look at it, its steps done.</summary>
+	private async Task RunSettingTest(string dir)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			async Task Shot(string name) { await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+			_time.Frozen = true; _time.Hour = 10.5f;
+			_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+			_walker.Invulnerable = true; _walker.Holstered = true;
+			for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+			string name = $"{_mission.Kind}_{(_mission.Setting == "" ? "usual" : _mission.Setting)}";
+			GD.Print($"[settingtest] {name}: camped {_mission.Camped}, {_mission.Steps.Count} steps, {_mission.Guards.Count} guards, target {new Vector2(_mission.Camp.X - _walker.GlobalPosition.X, _mission.Camp.Z - _walker.GlobalPosition.Z).Length():0} m away");
+			GD.Print($"[settingtest] objective: {_mission.Objective()}");
+			// Look at it from 14 m (the job's own men are frozen: this is a photo, not a fight).
+			foreach (var g in _guards) { g.SetPhysicsProcess(false); g.SetProcess(false); }
+			_walker.SetFlying(true);
+			var eye = _mission.Camp + new Vector3(11, 0, 9); eye.Y = _world.HeightAt(eye.X, eye.Z) + 2.5f;
+			_walker.GlobalPosition = eye;
+			for (int f = 0; f < 600 && !_terrain.HasCollisionAt(eye); f++) await Frames(1);
+			await Frames(90);
+			var d = _mission.Camp + Vector3.Up - _walker.Camera.GlobalPosition;
+			_walker.Look(Mathf.RadToDeg(MathF.Atan2(-d.X, -d.Z)), Mathf.RadToDeg(MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length())));
+			await Frames(20);
+			await Shot(name);
+			for (int k = 0; k < _mission.Steps.Count + 1 && _mission.State is Mission.Phase.Intel or Mission.Phase.Extract; k++)
+			{
+				GD.Print($"[settingtest] step {k + 1}: {_mission.Objective()}");
+				_mission.TestSkipStep(); await Frames(30);
+			}
+			GD.Print($"[settingtest] {name} ends {_mission.State}");
+			_walker.SetFlying(false);
+		}
+		catch (Exception e) { GD.PrintErr($"[settingtest] FAILED: {e}"); }
+		GetTree().Quit();
+	}
+
 	private async Task RunGarrisonOpTest(string dir)
 	{
 		try

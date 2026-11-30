@@ -190,13 +190,14 @@ public partial class RadioScreen : Control
             var ev = DeadRecon.Missions.EventOps.For(seed);
             UiStyle.Text(this, r.Position + new Vector2(24, 78), ch.Item1 is { } cc ? $"{cc.Name.ToUpper()}  ·  PART {ch.Item2 + 1} OF {cc.Parts.Length}  ·  {Mission.Describe(kind).ToUpper()}"
                 : ev != null ? $"FROM THE VALLEY  ·  {Mission.Describe(kind).ToUpper()}" : Mission.Describe(kind).ToUpper(), 14, amber, bold: true);
-            string blurb = ch.Item1 is { } c2 ? c2.Parts[ch.Item2].Radio + (ch.Item2 == c2.Parts.Length - 1 ? $"  (Finishing it pays {c2.FinalPay} more.)" : "") : ev?.Radio ?? Mission.Info[kind].Blurb;
+            var setting = Mission.SettingText(kind, Mission.SettingFor(kind, seed, ch.Item1 != null || ev != null));
+            string blurb = ch.Item1 is { } c2 ? c2.Parts[ch.Item2].Radio + (ch.Item2 == c2.Parts.Length - 1 ? $"  (Finishing it pays {c2.FinalPay} more.)" : "") : ev?.Radio ?? setting?.Blurb ?? Mission.Info[kind].Blurb;
             DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 120), blurb, HorizontalAlignment.Left, r.Size.X - 48, 16, -1, ink);
             float hour = Mission.TwistsFor(kind, seed).Hour;
             UiStyle.Text(this, r.Position + new Vector2(24, 300), $"SETS OFF   {(int)hour:00}:{(int)(hour % 1 * 60):00}  ({TimeOfDay.Describe(hour)})", 14, dim);
-            UiStyle.Text(this, r.Position + new Vector2(24, 326), $"WHERE      {ev?.Where ?? Mission.Info[kind].Where}", 14, dim);
+            UiStyle.Text(this, r.Position + new Vector2(24, 326), $"WHERE      {ev?.Where ?? setting?.Where ?? Mission.Info[kind].Where}", 14, dim);
             UiStyle.Text(this, r.Position + new Vector2(24, 352), $"PAY        {Mission.Reward(kind)} building supplies", 14, dim);
-            var tw = Mission.TwistsFor(kind, seed);
+            var tw = Mission.TwistsFor(kind, seed, Mission.SettingFor(kind, seed, ch.Item1 != null || ev != null));
             DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 384), "EXPECT     " + string.Join(", ", tw.Lines()), HorizontalAlignment.Left, r.Size.X - 48, 14, -1, dim);
             if (tw.Bonuses.Count > 0)
                 DrawMultilineString(UiStyle.Font, r.Position + new Vector2(24, 430), "BONUS      " + string.Join("; ", tw.Bonuses.Select(b => $"{Mission.Describe(b)} (+{Mission.BonusPay(b)})")), HorizontalAlignment.Left, r.Size.X - 48, 14, -1, amber);

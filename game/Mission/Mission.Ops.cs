@@ -70,9 +70,20 @@ public partial class Mission
         var home = HomeBase.Position;
         ExtractHome = home != null;
         _reinforced = true;   // no camp radio to call for help; these operations send their own trouble
+        // Settings that aren't on a road: a pen by a village, a patrol at a landmark.
+        if (Setting == "hut" && PlanHut(spawn)) { FinishAway(spawn); return; }
+        if (Setting == "rest" && PlanRest(spawn)) { FinishAway(spawn); return; }
+        if (Setting is "hut" or "rest")
+        {
+            // Nowhere suitable: the usual job (a camp kind is planned again, as a camp).
+            Setting = "";
+            if (HasCamp(Kind)) { _usualPlace = true; Plan(Seed, PlannedFrom, Kind); return; }
+        }
         switch (Kind)
         {
             case Op.Ambush:
+            case Op.Intel:
+            case Op.Officer:
             {
                 var spots = new List<(Vector3 P, int Road, int I)>();
                 var steepSpots = new List<(Vector3 P, int Road, int I)>();
@@ -196,14 +207,157 @@ public partial class Mission
                 break;
             }
         }
+        FinishAway(spawn);
+    }
+
+    /// <summary>The way out of an away operation (home, or a landing zone near it), and the log line.</summary>
+    private void FinishAway(Vector3 spawn)
+    {
+        var home = HomeBase.Position;
+        ExtractHome = home != null;
         if (ExtractHome && home is { } h2) Extraction = h2 with { Y = World.HeightAt(h2.X, h2.Z) };
         else if (Kind != Op.Pilot) Extraction = PickSite(Camp, 150, 240, LzRadius, avoid: spawn) ?? spawn;
-        GD.Print($"[mission] {OperationName} ({Describe(Kind)}): {Flat(Camp - spawn):0} m away{(_site != null ? $" ({_site.Name}{(_market != null ? $" to {_market.Name}" : "")})" : "")}");
+        if (!ExtractHome && Kind != Op.Pilot) TreeScatter.Clearings.Add((new Vector2(Extraction.X, Extraction.Z), LzRadius + 4));
+        GD.Print($"[mission] {Setting} {OperationName} ({Describe(Kind)}): {Flat(Camp - spawn):0} m away{(_site != null ? $" ({_site.Name}{(_market != null ? $" to {_market.Name}" : "")})" : "")}");
+    }
+
+    // ================================================================= settings: the same job somewhere else
+
+    /// <summary>A pen at the edge of a village 300-1300 m away (a wary or hostile one first: a friendly village
+    /// wouldn't stand for it), on flat dry ground.</summary>
+    private bool PlanHut(Vector3 spawn)
+    {
+        if (Settlements.Current is not { } towns) return false;
+        foreach (var v in towns.Sites.Where(s => s.IsSettlement && Flat(s.Centre - spawn) is > 300 and < 1300)
+                     .OrderBy(s => Support.Get(s.Index)).ThenBy(s => Flat(s.Centre - spawn)))
+        {
+            for (int k = 0; k < 12; k++)
+            {
+                float a = k * MathF.Tau / 12 + _rng.Randf() * .3f;
+                var p = v.Centre + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * (v.Radius + 14);
+                float slope = MathF.Abs(World.HeightAt(p.X + 3, p.Z) - World.HeightAt(p.X - 3, p.Z)) + MathF.Abs(World.HeightAt(p.X, p.Z + 3) - World.HeightAt(p.X, p.Z - 3));
+                var (gx, gz) = World.ToSample(p.X, p.Z);
+                if (slope > 1.6f || World.NearWater((int)gx, (int)gz, 3) || towns.NearRoad(p.X, p.Z, 4)) continue;
+                _site = v;
+                Camp = IntelAt = Ground(p);
+                TreeScatter.Clearings.Add((new Vector2(p.X, p.Z), 9));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>A landmark 300-900 m away where a patrol would stop: the burnt truck, the old firebase, a shrine.</summary>
+    private bool PlanRest(Vector3 spawn)
+    {
+        if (Landmarks.Spots.Count == 0 && Settlements.Current is { } towns) Landmarks.Place(World, towns);
+        var spot = Landmarks.Spots.Where(s => s.Kind is Landmarks.Kind.Wreck or Landmarks.Kind.Firebase or Landmarks.Kind.Shrine or Landmarks.Kind.Hunters && Flat(s.At - spawn) is > 300 and < 900)
+            .OrderBy(_ => _rng.Randi()).FirstOrDefault();
+        if (spot == null) return false;
+        _restSpot = spot;
+        Camp = IntelAt = Ground(spot.At);
+        var away = (spawn - Camp) with { Y = 0 };
+        _ambushAt = Ground(Camp + away.Normalized() * 45);
+        return true;
+    }
+    private Landmarks.Spot? _restSpot;
+
+    /// <summary>The men for a pen or a resting patrol, around <see cref="Camp"/>.</summary>
+    private void BuildSettingGuards()
+    {
+        if (SpawnGuard == null) return;
+        if (Setting == "hut")
+        {
+            var pen = new Node3D { Name = "HoldingPen" };
+            AddChild(pen);
+            BuildCage(pen);
+            var tin = Surfaces.Make("corrugated_tin", 1.5f) ?? Mat(.5f, .5f, .48f);
+            Prop(pen, new BoxMesh { Size = new Vector3(3.2f, .06f, 3.2f) }, tin, Ground(Camp, 2.3f), 0, new Vector3(3.2f, .06f, 3.2f));
+            for (int k = 0; k < 3; k++)
+            {
+                var at = Ground(Camp + new Vector3(MathF.Cos(k * 2.1f), 0, MathF.Sin(k * 2.1f)) * (k == 0 ? 3 : 7));
+                var g = SpawnGuard(at, k == 0, x => { x.PatrolMin = 3; x.PatrolMax = 12; });
+                Guards.Add(g);
+                if (k == 0) { _keyHolder = g; g.Leader = true; }
+            }
+            GD.Print($"[mission] a holding pen by {_site?.Name}, three guards");
+        }
+        if (Setting == "rest")
+        {
+            for (int k = 0; k < 4; k++)
+            {
+                var at = Ground(Camp + new Vector3(MathF.Cos(k * 1.6f + .5f), 0, MathF.Sin(k * 1.6f + .5f)) * (3 + k));
+                var g = SpawnGuard(at, false, x => { x.PatrolMin = 2; x.PatrolMax = 6; });
+                Guards.Add(g); _targets.Add(g);
+                if (k == 0) { _leader = g; g.Leader = true; }
+            }
+            GD.Print($"[mission] a patrol resting at {_restSpot?.Name}");
+        }
+    }
+
+    /// <summary>A courier (or an officer's car) coming down the road toward your ambush.</summary>
+    private void SendCourier()
+    {
+        if (SpawnGuard == null || _route.Count < 2) return;
+        if (Setting == "convoy" && _routeOnRoad && _route.Count > 6) { SendColonelConvoy(2, "Officer_Visiting"); return; }
+        for (int k = 0; k < 3; k++)
+        {
+            var g = SpawnGuard(_route[0] - (_route[1] - _route[0]).Normalized() * k * 3, false, guard => { guard.Route = _route; guard.RouteStart = 0; guard.Home = _route[0]; });
+            Guards.Add(g); _targets.Add(g);
+            if (k == 1) { _leader = g; g.Leader = true; g.Name = Setting == "convoy" ? "Officer_Visiting" : "Courier"; }
+        }
+        GD.Print($"[mission] the {(Setting == "convoy" ? "officer" : "courier")} sets off, {Flat(_route[0] - Camp):0} m up the road");
+    }
+
+    private IEnumerable<Step> SettingRecipe()
+    {
+        if (Setting == "rest")
+        {
+            yield return new GoTo { At = _ambushAt, Radius = 18, What = $"get close to {_restSpot?.Name ?? "where they're resting"} without being seen", Label = "PATROL" };
+            yield return new KillAll { Who = () => _targets, What = "deal with the patrol", Label = "PATROL" };
+            yield return new SearchBody
+            {
+                Who = () => _leader, What = "take the patrol leader's map case", Prompt = "Take his map case", Label = "MAP CASE",
+                Done = () => { Kit.Current?.AddIntel("the patrol leader's map case"); Hud("Got the map case. Get it home."); },
+            };
+            yield return new GetOut();
+            yield break;
+        }
+        // Courier or officer: wait beside the road, stop them, search the right man.
+        bool officer = Setting == "convoy";
+        yield return new GoTo { At = _ambushAt, Radius = 18, What = $"get into position beside the road before the {(officer ? "car comes" : "courier comes")}", Label = "AMBUSH" };
+        yield return new WaitFor
+        {
+            OnStart = SendCourier, What = officer ? "wait for the officer's car" : "wait for the courier", Label = "ROAD", Where = () => Camp,
+            Until = () => _targets.Exists(g => IsInstanceValid(g) && (g.GlobalPosition.DistanceTo(Camp) < 45 || g.TimesAlerted > 0 || g.State == Guard.Mood.Dead)),
+        };
+        if (officer) yield return new Kill { Who = () => _leader, What = "the officer doesn't reach the end of the road", Label = "OFFICER" };
+        yield return new SearchBody
+        {
+            Who = () => _leader, What = officer ? "search the officer for his orders" : $"take the courier's dispatch case ({IntelName})",
+            Prompt = officer ? "Search him for his orders" : "Take the dispatch case", Label = officer ? "ORDERS" : "COURIER",
+            Done = () => { Kit.Current?.AddIntel(officer ? "the officer's orders" : IntelName); Hud(officer ? "Got his orders. Now get them home." : $"Got {IntelName}. Home, quickly."); },
+        };
+        yield return new GetOut();
+    }
+
+    private string? SettingBriefing(string where)
+    {
+        string to = $"{Flat(Camp - Player.GlobalPosition):0} m {Compass(Camp - Player.GlobalPosition)} of you";
+        return Setting switch
+        {
+            "courier" => $"A courier is walking {IntelName} down the road {to}, two men with him. Get beside the road before they come, stop them, and take the dispatch case off the courier (he's the one in the middle). {_why}",
+            "hut" => $"They're holding {_prisonerName} in a pen at the edge of {_site?.Name}, {to}. Three guards; the one at the gate has the keys. The villagers will see everything, so it's their front yard you're fighting in. Get him out.",
+            "rest" => $"A patrol has stopped at {_restSpot?.Name ?? "an old place in the jungle"}, {to}. Four men having a smoke. Get close, deal with them, take the leader's map case.",
+            "convoy" => $"An officer is being driven down the road {to}: his car and an escort jeep. Get there first and stop them. He doesn't reach the end of the road. Then take his orders.",
+            _ => null,
+        };
     }
 
     /// <summary>The props of the operations away from a camp: a crashed plane, a parachuted crate, people.</summary>
     private void BuildAway()
     {
+        BuildSettingGuards();
         if (Kind == Op.Garrison && Event?.Detail == "prisoners") BuildGarrisonCage();
         var olive = Mat(.3f, .33f, .2f, .7f);
         switch (Kind)
@@ -373,9 +527,10 @@ public partial class Mission
     /// were asking about him a second escort jeep at the back. They drive the road toward your ambush and stop together
     /// at the first sign of trouble; the men get out and fight. The Colonel gets out too (he's not brave, but he's armed).
     /// </summary>
-    private void SendColonelConvoy(int escort)
+    private void SendColonelConvoy(int escort, string officer = "Colonel_Vang")
     {
-        Hud(escort > 4 ? "Radio: the Colonel's convoy is on the road: his staff car and two jeeps of escort. He heard you were asking about him."
+        if (officer != "Colonel_Vang") Hud("Radio: the officer's car is on the road, an escort jeep in front.");
+        else Hud(escort > 4 ? "Radio: the Colonel's convoy is on the road: his staff car and two jeeps of escort. He heard you were asking about him."
                        : "Radio: the Colonel's convoy is on the road: his staff car with red pennants, an escort jeep in front.");
         // Seats: front jeep, staff car (driver + the Colonel), rear jeep (spotted only).
         var loads = escort > 4 ? new[] { 4, 2, 4 } : new[] { 3, 2 };
@@ -397,7 +552,7 @@ public partial class Mission
             {
                 var g = SpawnGuard!(at + Vector3.Up * 2, false, guard => { guard.Route = _route; guard.RouteStart = startIdx; guard.Home = _route[startIdx]; });
                 Guards.Add(g); _targets.Add(g);
-                if (staff && k == 1) { _leader = g; g.Leader = true; g.Name = "Colonel_Vang"; }
+                if (staff && k == 1) { _leader = g; g.Leader = true; g.Name = officer; }
                 if (k == 0)
                 {
                     first = g;
@@ -415,7 +570,7 @@ public partial class Mission
             ConvoyJeeps.Add(jeep);
         }
         DeadRecon.Vehicles.Jeep.LinkConvoy(ConvoyJeeps);
-        GD.Print($"[mission] the Colonel's convoy sets off: {ConvoyJeeps.Count} vehicles, {escort} escort, {Flat(_route[startIdx] - Camp):0} m up the road");
+        GD.Print($"[mission] {(officer == "Colonel_Vang" ? "the Colonel's" : "an officer's")} convoy sets off: {ConvoyJeeps.Count} vehicles, {escort} escort, {Flat(_route[startIdx] - Camp):0} m up the road");
     }
 
     // ================================================================= the steps of the new operations
@@ -703,7 +858,7 @@ public partial class Mission
 
     // ================================================================= words
 
-    private string BriefingJob(string where) => Event != null ? EventBriefing(where) : Kind switch
+    private string BriefingJob(string where) => Event != null ? EventBriefing(where) : SettingBriefing(where) ?? Kind switch
     {
         Op.Radio => $"You're on your own out here, with no way to call anyone. There's {where}, and they have a field radio on a desk. " +
                     "Take it. Then find a quiet spot, well away from them, and set it up (Tab, right-click the radio). That's home.",

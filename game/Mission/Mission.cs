@@ -42,6 +42,42 @@ public partial class Mission : Node3D
     public EventOps.EventOp? Event;
     public string? ChainId;
     public int ChainPart;
+    /// <summary>Where this kind of job happens this time (Tom: "same job, different places"): "" is the usual
+    /// (their camp, a road); else "courier" (intel on a man walking a road), "hut" (a prisoner in a pen by a village),
+    /// "rest" (a patrol resting at a landmark), "convoy" (an officer driving through). From the seed.</summary>
+    public string Setting { get; private set; } = "";
+    /// <summary>At one of their camps this time (a camp kind in its usual setting).</summary>
+    public bool Camped => HasCamp(Kind) && Setting == "";
+    private bool _usualPlace;
+    /// <summary>Tests: this setting whatever the seed says (--setting=courier).</summary>
+    public static string? ForceSetting;
+
+    /// <summary>The setting for an offer (the radio shows it before the operation exists). Chain parts and valley
+    /// events keep their own places.</summary>
+    public static string SettingFor(Op kind, int seed, bool chainOrEvent)
+    {
+        if (chainOrEvent) return "";
+        var rng = new RandomNumberGenerator { Seed = (ulong)seed * 131 + 7 };
+        float r = rng.Randf();
+        return kind switch
+        {
+            Op.Intel when r < .4f => "courier",
+            Op.Prisoner when r < .4f => "hut",
+            Op.Ambush when r < .45f => "rest",
+            Op.Officer when r < .35f => "convoy",
+            _ => "",
+        };
+    }
+
+    /// <summary>What the radio card says for a setting: where, and the pitch.</summary>
+    public static (string Where, string Blurb)? SettingText(Op kind, string setting) => setting switch
+    {
+        "courier" => ("a road 300-650 m from home", "A courier is carrying their dispatches down a road, two men with him. Stop him, take the dispatch case, come home. He's not paid enough to die for it."),
+        "hut" => ("a holding pen by a village", "One of ours is in a pen at the edge of a village, three guards on him and the whole village watching. Get the keys, get him out, try not to start a war in somebody's front yard."),
+        "rest" => ("somewhere they rest, 300-900 m away", "A patrol has stopped for a smoke at an old place in the jungle. They think nobody knows they're there. Their leader has the map case."),
+        "convoy" => ("a road 300-650 m from home", "An officer is being driven down a road: his car, an escort jeep. Get there first, stop the convoy, he doesn't reach the end of it. Take his orders."),
+        _ => null,
+    };
     /// <summary>The camp raised the alarm at some point (chains remember it).</summary>
     public bool CampSpotted => Guards.Take(_campGuards).Any(g => IsInstanceValid(g) && g.TimesAlerted > 0);
 
@@ -171,8 +207,9 @@ public partial class Mission : Node3D
         if (Event is { Act: > 0 } claimed) Region.Claim(claimed.Act);
         TreeScatter.Clearings.Clear();
         if (kind == Op.None) { State = Phase.Complete; GD.Print("[mission] at home: no operation"); return; }
-        Mods = TwistsFor(kind, seed);
-        if (!HasCamp(kind)) { PlanAway(spawn); Mods = TwistsFor(Kind, seed); return; }
+        Setting = _usualPlace ? "" : (ForceSetting is "courier" or "hut" or "rest" or "convoy" or "" ? ForceSetting : null) ?? SettingFor(kind, seed, ChainId != null || Event != null);
+        Mods = TwistsFor(kind, seed, Setting);
+        if (!Camped) { PlanAway(spawn); Mods = TwistsFor(Kind, seed, Setting); return; }
 
         var home = HomeBase.Position;
         ExtractHome = home != null && kind != Op.Radio;
@@ -254,7 +291,7 @@ public partial class Mission : Node3D
         _treesAtStart = Trees.TreesFelled;
         if (Kind == Op.None) { _panelBack.Visible = false; return; }
 
-        if (HasCamp(Kind)) BuildCamp(); else BuildAway();
+        if (Camped) BuildCamp(); else BuildAway();
         if (!ExtractHome) BuildLandingZone();
         foreach (var step in Recipe()) { step.M = this; Steps.Add(step); }
         _campGuards = Guards.Count;
@@ -274,6 +311,7 @@ public partial class Mission : Node3D
     /// building its props in <see cref="BuildCamp"/>).</summary>
     private IEnumerable<Step> Recipe()
     {
+        if (Setting is "courier" or "rest" or "convoy") { foreach (var step in SettingRecipe()) yield return step; yield break; }
         var radioTop = new Vector3(_desk.X - .3f, _deskTop + .12f, _desk.Z);
         switch (Kind)
         {
@@ -721,7 +759,7 @@ public partial class Mission : Node3D
     /// gets searched for, from where he was last.</summary>
     private void RadioChecks(float dt)
     {
-        if (!HasCamp(Kind) || RadioOperator is not { } op || !IsInstanceValid(op) || op.State == Guard.Mood.Dead || op.Out || op.Captive) return;
+        if (!Camped || RadioOperator is not { } op || !IsInstanceValid(op) || op.State == Guard.Mood.Dead || op.Out || op.Captive) return;
         if (_missingAnswer >= 0)
         {
             _missingAnswer -= dt;
@@ -955,7 +993,7 @@ public partial class Mission : Node3D
         for (int i = 0; i < StepIndex; i++)
         {
             Steps[i].Replay?.Invoke();
-            if (!HasCamp(Kind)) Steps[i].OnStart?.Invoke();   // their patrol, search party, attackers set off again
+            if (!Camped) Steps[i].OnStart?.Invoke();   // their patrol, search party, attackers set off again
         }
         Elapsed = s.Elapsed;
         _reinforced = s.Reinforced; Loud = s.Loud;
@@ -1047,7 +1085,7 @@ public partial class Mission : Node3D
                 $"{OperationName.ToUpper()}   ·   {Describe(Kind).ToUpper()}\n\n{job}\n\n{after}" +
                 $"Insertion at {(int)StartHour:00}:{(int)(StartHour % 1 * 60):00} ({TimeOfDay.Describe(StartHour)}). " +
                 (StartHour < 5.5f || StartHour > 19.3f ? "It's dark: they won't see you far, but you won't see much either. " : "") +
-                (HasCamp(Kind) ? $"{Guards.Count} guards, reportedly all in a bad mood.   " : "") + $"Pay: {Reward(Kind)} building supplies.\n" +
+                (Camped ? $"{Guards.Count} guards, reportedly all in a bad mood.   " : "") + $"Pay: {Reward(Kind)} building supplies.\n" +
                 TwistText() + "\n\n" +
                 "Tip: crouch (hold C, or Alt to toggle) in the ferns. Rain covers your footsteps.\n\n" +
                 "Press any key to begin.";

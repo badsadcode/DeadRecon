@@ -170,6 +170,7 @@ public partial class Landmarks : Node3D
     {
         var men = new List<DeadRecon.AI.Guard>();
         if (Spawn == null || s.Kind is Kind.Hunters or Kind.Smugglers or Kind.Plane) return men;
+        if (DeadRecon.Missions.Mission.Current is { Setting: "rest" } m && m.Camp.DistanceTo(s.At) < 40) return men;   // (the operation's patrol is there)
         // A new roll each time you come by, steady for the hour.
         var rng = new RandomNumberGenerator { Seed = (ulong)(Region.StableHash(s.Id) * 31 + (uint)Region.Now) };
         if (rng.Randf() > (s.Kind == Kind.Firebase ? .45f : .3f)) return men;
