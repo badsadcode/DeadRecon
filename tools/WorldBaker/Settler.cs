@@ -466,7 +466,9 @@ static class Settler
         Log($"  {fields.Count} fields ({fields.Count(f => f.Kind == "paddy")} rice paddies, {fields.Count(f => f.Kind == "wheat")} wheat)");
 
         // ---- river banks, last: after the sites and roads are placed, so they stay exactly where they were
-        RiverCarver.Carve(dir, RiverCarver.Load(dir), H, wet, waterLevel, S, spacing, half);
+        var riverLines = RiverCarver.Load(dir);
+        RiverCarver.Shape(riverLines, mask, wet, S, spacing, half);
+        RiverCarver.Carve(dir, riverLines, H, wet, waterLevel, S, spacing, half);
         SoftenBanks(H, wet, waterLevel, S, spacing);
 
         // ---- write
