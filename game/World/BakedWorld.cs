@@ -1,3 +1,5 @@
+using System.Linq;
+using Godot;
 using System.Collections.Generic;
 using System;
 using System.IO;
@@ -49,7 +51,7 @@ public sealed class BakedWorld
             w._height[tz * w.TilesPerSide + tx] = ReadTile(Path.Combine(dir, "tiles", $"h_{tx}_{tz}.r16"), w.TileSamples);
             w._water[tz * w.TilesPerSide + tx] = ReadTile(Path.Combine(dir, "tiles", $"w_{tx}_{tz}.r16"), w.TileSamples);
         }
-        w.MarkRivers(RiverRibbons.Load(dir));
+        w.MarkRivers(w.EndAtLakes(RiverRibbons.Load(dir)));
         w.FillWaterHoles();
         return w;
     }
@@ -99,6 +101,42 @@ public sealed class BakedWorld
         return _river.Length > 0 && gx >= 0 && gz >= 0 && gx < n && gz < n && _river[gz * n + gx];
     }
 
+    /// <summary>A river that flows into a lake ends where the lake begins: from the first point whose water is the
+    /// lake's (well below the river's own surface, for several points running), the lake draws the water.</summary>
+    private List<RiverRibbons.Line> EndAtLakes(List<RiverRibbons.Line> lines)
+    {
+        bool Lake(RiverRibbons.Line l, int i)
+        {
+            var (fx, fz) = ToSample(l.X[i], l.Z[i]);
+            float w = Water((int)MathF.Round(fx), (int)MathF.Round(fz));
+            return !float.IsNaN(w) && w < l.S[i] - .3f;
+        }
+        var list = new List<RiverRibbons.Line>();
+        foreach (var l in lines)
+        {
+            int end = l.X.Length;
+            for (int i = 0; i + 5 < l.X.Length; i++)
+                if (Enumerable.Range(i, 5).All(j => Lake(l, j))) { end = i + 1; break; }
+            if (end >= l.X.Length) { list.Add(l); continue; }
+            if (end < 3) continue;
+            T[] Cut<T>(T[] a) => a[..end];
+            // Its last 20 m ease down to the lake's level, so it runs into the lake instead of ending in a step.
+            var surface = Cut(l.S);
+            var (lx, lz) = ToSample(l.X[end - 1], l.Z[end - 1]);
+            float lake = Water((int)MathF.Round(lx), (int)MathF.Round(lz));
+            if (!float.IsNaN(lake))
+                for (int j = Math.Max(0, end - 10); j < end; j++)
+                {
+                    float t = (j - (end - 10)) / 9f;
+                    surface[j] = MathF.Min(surface[j], surface[j] + (lake + .02f - surface[j]) * Math.Clamp(t, 0, 1));
+                }
+            list.Add(new RiverRibbons.Line(Cut(l.X), Cut(l.Z), surface, Cut(l.W), Cut(l.D)));
+            GD.Print($"[rivers] a river ends in a lake after {end * 2} m of its {l.X.Length * 2} m");
+        }
+        RiverRibbons.Lines = list;
+        return list;
+    }
+
     private void MarkRivers(List<RiverRibbons.Line> lines)
     {
         if (lines.Count == 0) return;
@@ -119,7 +157,9 @@ public sealed class BakedWorld
                     float wx = SampleToWorld(gx) - l.X[i], wz = SampleToWorld(gz) - l.Z[i];
                     float d2 = wx * wx + wz * wz;
                     if (d2 <= near * near) _nearRiver[gz * n + gx] = true;
-                    if (d2 <= r * r) _river[gz * n + gx] = true;
+                    // (Not lake water at another level: the lake draws that, or there'd be a hole in it.)
+                    float wl = Water(gx, gz);
+                    if (d2 <= r * r && (float.IsNaN(wl) || MathF.Abs(wl - l.S[i]) < .35f)) _river[gz * n + gx] = true;
                 }
             }
     }

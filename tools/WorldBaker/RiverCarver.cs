@@ -182,6 +182,17 @@ static class RiverCarver
                 float deep = 1.3f + L.W[i] * .065f;
                 L.D[i] = deep + (.55f - deep) * f[i];
             }
+            // A spring (a start that isn't another river's end, nor the edge of the map) starts as a trickle and
+            // widens over its first 60 m, instead of beginning as a 12 m wide wall of water.
+            bool edge = MathF.Abs(L.X[0]) > half - 60 || MathF.Abs(L.Z[0]) > half - 60;
+            bool joined = lines.Any(o => o != L && MathF.Abs(o.X[^1] - L.X[0]) < 8 && MathF.Abs(o.Z[^1] - L.Z[0]) < 8);
+            if (!edge && !joined)
+                for (int i = 0; i < Math.Min(n, 30); i++)
+                {
+                    float t = i / 29f, ease = t * t * (3 - 2 * t);
+                    L.W[i] = 1.5f + (L.W[i] - 1.5f) * ease;
+                    L.D[i] = .3f + (L.D[i] - .3f) * ease;
+                }
             // Curvature over +-12 m, and a bank style that changes every ~100 m.
             var K = new float[n]; var B = new float[n];
             for (int i = 0; i < n; i++)

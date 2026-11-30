@@ -20,7 +20,7 @@ public partial class RiverRibbons : Node3D
     public Material Material = null!;
 
     public sealed record Line(float[] X, float[] Z, float[] S, float[] W, float[] D);
-    public static List<Line> Lines { get; private set; } = new();
+    public static List<Line> Lines { get; internal set; } = new();
 
     /// <summary>Across the river: offsets in half-widths. The outer pair sits just under the bank so the edge
     /// meets the ground instead of floating.</summary>
