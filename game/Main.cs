@@ -83,7 +83,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -483,6 +483,7 @@ public partial class Main : Node3D
 		if (Arg("garrisontest", "") != "") _ = RunGarrisonTest(Arg("garrisontest", ""));
 		if (Arg("gopstest", "") != "") _ = RunGarrisonOpTest(Arg("gopstest", ""));
 		if (Arg("boattest", "") != "") _ = RunBoatTest(Arg("boattest", ""));
+		if (Arg("exportmodels", "") != "") _ = RunExportModels(Arg("exportmodels", ""));
 		if (Arg("settingtest", "") != "") _ = RunSettingTest(Arg("settingtest", ""));
 		if (Arg("snaketest", "") != "") _ = RunSnakeTest(Arg("snaketest", ""));
 		if (Arg("rocktest", "") != "") _ = RunRockTest(Arg("rocktest", ""));
@@ -3068,6 +3069,121 @@ public partial class Main : Node3D
 		DeadRecon.World.Region.TestFile = null;
 		GetTree().Quit();
 	}
+
+	/// <summary>
+	/// --exportmodels=&lt;dir&gt;: the game's built-from-code models as .glb files for Blender (Tom: "maybe I could tweak
+	/// them a little bit"). Each is built on flat ground at the origin (BakedWorld.Flat), +Y up, metres, with
+	/// collision, lights, particles and people stripped. Textures go along where the material has one.
+	/// </summary>
+	private async Task RunExportModels(string dir)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			await Frames(10);
+			var pieces = new System.Collections.Generic.List<(string Name, Node3D Node)>();
+			BakedWorld.Flat = true;
+			var villages = GetTree().Root.FindChildren("*", nameof(Villages), true, false).OfType<Villages>().FirstOrDefault() ?? _villages;
+			pieces.AddRange(villages.ExportPieces());
+			if (Boatmen.Current is { } bm) pieces.AddRange(bm.ExportPieces());
+			if (Garrison.Current is { } g) pieces.Add(("garrison_compound", g.ExportCompound()));
+			BakedWorld.Flat = false;
+			// Vehicles: the first jeep in the scene, as it looks.
+			var jeep = GetTree().Root.FindChildren("*", nameof(DeadRecon.Vehicles.Jeep), true, false).OfType<Node3D>().FirstOrDefault();
+			if (jeep != null)
+			{
+				var copy = new Node3D { Name = "jeep" };
+				foreach (var mi in jeep.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>())
+				{
+					if (!mi.IsVisibleInTree() || mi.Mesh == null) continue;
+					var c = new MeshInstance3D { Mesh = mi.Mesh, MaterialOverride = mi.MaterialOverride, Name = mi.Name };
+					for (int s = 0; s < mi.GetSurfaceOverrideMaterialCount(); s++) c.SetSurfaceOverrideMaterial(s, mi.GetSurfaceOverrideMaterial(s));
+					copy.AddChild(c);
+					c.Transform = jeep.GlobalTransform.AffineInverse() * mi.GlobalTransform;
+				}
+				pieces.Add(("jeep", copy));
+			}
+			void Strip(Node n)
+			{
+				foreach (var c in n.GetChildren())
+				{
+					if (c is CollisionObject3D or CollisionShape3D or Light3D or GpuParticles3D or CpuParticles3D or SoldierBody or Camera3D) { n.RemoveChild(c); c.QueueFree(); continue; }
+					Strip(c);
+				}
+			}
+			foreach (var (name, node) in pieces)
+			{
+				Strip(node);
+				// Hand the exporter plain materials: albedo, its texture and the tint, no shaders.
+				foreach (var mi in node.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>())
+				{
+					if (mi.MaterialOverride is StandardMaterial3D om) mi.MaterialOverride = Plain(om);
+					else if (mi.MaterialOverride != null) mi.MaterialOverride = null;
+					if (mi.Mesh == null) continue;
+					mi.Mesh = Unwrapped(mi);
+					for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+					{
+						var m = mi.GetSurfaceOverrideMaterial(s) ?? mi.Mesh.SurfaceGetMaterial(s);
+						mi.SetSurfaceOverrideMaterial(s, m is StandardMaterial3D sm ? Plain(sm) : new StandardMaterial3D { AlbedoColor = new Color(.5f, .5f, .5f) });
+					}
+				}
+				var doc = new GltfDocument();
+				var state = new GltfState();
+				var err = doc.AppendFromScene(node, state);
+				if (err == Error.Ok) err = doc.WriteToFilesystem(state, Path.Combine(dir, name + ".glb"));
+				int tris = node.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Sum(m => m.Mesh?.GetFaces().Length / 3 ?? 0);
+				GD.Print($"[export] {name}.glb: {err}, {tris} triangles");
+			}
+		}
+		catch (Exception e) { GD.PrintErr($"[export] FAILED: {e}"); }
+		GetTree().Quit();
+	}
+
+	/// <summary>The game maps most textures triplanar (from position, no UVs). Blender can't, so give every vertex a
+	/// UV from the same projection: the axis its normal points along picks the plane, scaled to the material's tiling.</summary>
+	private static ArrayMesh Unwrapped(MeshInstance3D mi)
+	{
+		var src = mi.Mesh;
+		var mesh = new ArrayMesh();
+		for (int s = 0; s < src.GetSurfaceCount(); s++)
+		{
+			var arrays = src.SurfaceGetArrays(s);
+			var mat = mi.GetSurfaceOverrideMaterial(s) ?? mi.MaterialOverride ?? src.SurfaceGetMaterial(s);
+			if (mat is StandardMaterial3D sm && sm.Uv1Triplanar)
+			{
+				var v = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+				var nrm = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+				float k = sm.Uv1Scale.X;
+				var uv = new Vector2[v.Length];
+				for (int i = 0; i < v.Length; i++)
+				{
+					var p = mi.Transform * v[i];
+					var a = i < nrm.Length ? nrm[i].Abs() : Vector3.Up;
+					uv[i] = (a.X >= a.Y && a.X >= a.Z ? new Vector2(p.Z, -p.Y) : a.Y >= a.Z ? new Vector2(p.X, p.Z) : new Vector2(p.X, -p.Y)) * k;
+				}
+				arrays[(int)Mesh.ArrayType.TexUV] = uv;
+			}
+			mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+			mesh.SurfaceSetMaterial(s, src.SurfaceGetMaterial(s));
+		}
+		return mesh;
+	}
+
+	private static readonly System.Collections.Generic.Dictionary<StandardMaterial3D, StandardMaterial3D> _plain = new();
+	/// <summary>One plain copy per game material (so Blender sees "weathered_planks" once, not per box).</summary>
+	private static StandardMaterial3D Plain(StandardMaterial3D m)
+	{
+		if (_plain.TryGetValue(m, out var done) || _plain.ContainsValue(m)) return done ?? m;
+		return _plain[m] = MakePlain(m);
+	}
+	private static StandardMaterial3D MakePlain(StandardMaterial3D m) => new()
+	{
+		ResourceName = m.AlbedoTexture?.ResourcePath is { Length: > 0 } p ? Path.GetFileNameWithoutExtension(p)
+			: m.ResourceName is { Length: > 0 } n ? n : $"paint_{m.AlbedoColor.ToHtml(false)}",
+		AlbedoColor = m.AlbedoColor, AlbedoTexture = m.AlbedoTexture, Roughness = m.Roughness, Metallic = m.Metallic,
+		Uv1Scale = Vector3.One, Transparency = m.Transparency, CullMode = m.CullMode,
+	};
 
 	/// <summary>The Boatmen: a landing from above and from its jetty, a ride down the river, a trade boat.</summary>
 	private async Task RunBoatTest(string dir)

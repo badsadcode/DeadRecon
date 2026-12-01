@@ -210,9 +210,13 @@ public sealed class BakedWorld
 
     public float SampleToWorld(int g) => g * Spacing - Half;
 
+    /// <summary>Model export (--exportmodels): every builder sees flat ground at height 0.</summary>
+    public static bool Flat;
+
     /// <summary>Bilinear ground height at a Godot world position.</summary>
     public float HeightAt(float x, float z)
     {
+        if (Flat) return 0;
         var (fx, fz) = ToSample(x, z);
         int ix = (int)MathF.Floor(fx), iz = (int)MathF.Floor(fz);
         float u = fx - ix, v = fz - iz;

@@ -34,3 +34,4 @@ obj/
 
 # Exported game (tools/build_exe.ps1)
 /build/
+exported_models/

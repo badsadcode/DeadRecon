@@ -209,6 +209,35 @@ public partial class Villages : Node3D
         }
     }
 
+    /// <summary>Model export (--exportmodels, with BakedWorld.Flat): each kind of village piece built alone at the
+    /// origin, one mesh per material, for Tom to open in Blender.</summary>
+    internal List<(string Name, Node3D Node)> ExportPieces()
+    {
+        var list = new List<(string, Node3D)>();
+        var dummy = new Built { Root = new Node3D() };
+        _ladderOwner = dummy;
+        void One(string name, Action<Kit, RandomNumberGenerator> build)
+        {
+            var k = new Kit();
+            _layout = new SiteLayout();
+            build(k, new RandomNumberGenerator { Seed = 4242 });
+            var n = new Node3D { Name = name };
+            n.AddChild(k.Commit());
+            list.Add((name, n));
+        }
+        One("stilt_house_small", (k, r) => StiltHouse(k, Vector3.Zero, 0, 5, 4, r));
+        One("stilt_house_large", (k, r) => StiltHouse(k, Vector3.Zero, 0, 7.5f, 5.5f, r));
+        One("hut_thatch", (k, r) => GroundHut(k, Vector3.Zero, 0, 3.8f, 3.6f, r, _thatch, _bamboo));
+        One("hut_tin_checkpoint", (k, r) => GroundHut(k, Vector3.Zero, 0, 3.4f, 3, r, _tin, _wood));
+        One("house_clutter", (k, r) => Clutter(k, Vector3.Zero, 0, 6, 5, true, r));
+        One("burnt_ruin", (k, r) => Ruin(k, dummy, Vector3.Zero, 0, 6, 5, false));
+        One("well", (k, r) => Well(k, Vector3.Zero));
+        One("market_stall", (k, r) => Stall(k, Vector3.Zero, 0, r));
+        One("campfire", (k, r) => Campfire(k, dummy, Vector3.Zero, r));
+        One("watchtower", (k, r) => Watchtower(k, Vector3.Zero, 0));
+        return list;
+    }
+
     private Built Build(Settlements.Site site)
     {
         var b = new Built { Root = new Node3D { Name = $"Site_{site.Index}" } };

@@ -215,6 +215,20 @@ public partial class Boatmen : Node3D
 
     // ================================================================= a landing
 
+    /// <summary>Model export (--exportmodels, with BakedWorld.Flat): a river boat, and a landing on a bank at height 0
+    /// with the water 0.6 m below it and the jetty running out along -Z.</summary>
+    internal List<(string Name, Node3D Node)> ExportPieces()
+    {
+        var boat = Boat.Model(_boatWood, _boatCanvas);
+        boat.Name = "river_boat";
+        var d = new Dock { Name = "landing", Bank = Vector3.Zero, Water = new Vector3(0, -.6f, -9), Yaw = 0 };
+        var (root, captain) = Build(d);
+        captain?.QueueFree();
+        RemoveChild(root);
+        root.Name = "river_landing";
+        return new() { ("river_boat", boat), ("river_landing", root) };
+    }
+
     private (Node3D, SoldierBody?) Build(Dock d)
     {
         var root = new Node3D { Name = d.Name };

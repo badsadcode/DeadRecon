@@ -194,6 +194,9 @@ public partial class Garrison : Node3D
         return q with { Y = World.HeightAt(q.X, q.Z) + up };
     }
 
+    /// <summary>Model export (--exportmodels, with BakedWorld.Flat): the whole compound at the origin.</summary>
+    internal Node3D ExportCompound() { Build((Vector3.Zero, 0, "Garrison", 0)); var r = _root!; _root = null; return r; }
+
     private void Build((Vector3 At, float Yaw, string Name, int Near) site)
     {
         _c = site.At; _basis = new Basis(Vector3.Up, site.Yaw);
