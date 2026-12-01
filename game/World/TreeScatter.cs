@@ -26,7 +26,8 @@ public partial class TreeScatter : Node3D
     private static readonly float[] LodUntil = { 35, 140, 380, 2800 };
 
     private sealed record Layer(string Name, float Spacing, float Fill, float MinScale, float MaxScale, float GiantChance,
-                                int LodBias, float Shade, int HideFromLod, uint Salt, string Pool = "noor", bool ByWater = false);
+                                int LodBias, float Shade, int HideFromLod, uint Salt, string Pool = "noor", bool ByWater = false,
+                                string Where = "");
 
     private static readonly Layer[] Layers =
     {
@@ -37,6 +38,12 @@ public partial class TreeScatter : Node3D
         // ~26 m, standing out of the NoorForm canopy; mangroves and fan palms along the water.
         new("big", Spacing: 26f, Fill: .62f, MinScale: .8f, MaxScale: 1.05f, GiantChance: 0, LodBias: 0, Shade: .74f, HideFromLod: -1, Salt: 2000, Pool: "big"),
         new("waterside", Spacing: 7f, Fill: .5f, MinScale: .8f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .72f, HideFromLod: -1, Salt: 3000, Pool: "wet", ByWater: true),
+        // Second pack (Tom: "bamboos, palms, and those new trees"): moso bamboo in groves (patches, likelier near the
+        // rivers; the jungle thins inside them), coconut, royal and areca palms in a ring round the villages, and the odd
+        // flame of the forest for a splash of red. Sal and neem join the "big" pool.
+        new("bamboo", Spacing: 4.5f, Fill: .85f, MinScale: .85f, MaxScale: 1.15f, GiantChance: 0, LodBias: 0, Shade: .8f, HideFromLod: -1, Salt: 4000, Pool: "bamboo", Where: "grove"),
+        new("palms", Spacing: 8f, Fill: .6f, MinScale: .85f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .82f, HideFromLod: -1, Salt: 5000, Pool: "palm", Where: "village"),
+        new("flowering", Spacing: 70f, Fill: .35f, MinScale: .9f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .85f, HideFromLod: -1, Salt: 6000, Pool: "accent"),
     };
 
     /// <summary>A tree model: its detail levels, sizes at scale 1 and which layer pool it belongs to.</summary>
@@ -295,7 +302,25 @@ public partial class TreeScatter : Node3D
                 if (y > MaxHeight || InClearing(x, z)) continue;
                 // Waterside trees only along the water (within ~12 m, not in it); everything else keeps 4 m back.
                 if (layer.ByWater ? !World.NearWater(gx, gz, 6) || World.NearWater(gx, gz, 0) : World.NearWater(gx, gz, 2)) continue;
-                if (Settlements.Current?.KeepClear(x, z, 2.5f) == true) continue;   // roads and villages
+                var towns = Settlements.Current;
+                if (layer.Where == "village")
+                {
+                    // Palms on the village's open edge: past the houses (radius + 3 m), inside the clearing (1.15 x radius) and a
+                    // little beyond it, where the jungle trees are held back (below). Not on roads or fields.
+                    var site = towns?.SiteAt(x, z, 1.4f);
+                    if (site == null || site.Kind == "outpost") continue;
+                    float rr = new Vector2(x - site.Centre.X, z - site.Centre.Z).Length();
+                    if (rr < site.Radius + 3 || towns!.NearRoad(x, z, 3) || towns.FieldAt(x, z) > .02f) continue;
+                }
+                else if (towns?.KeepClear(x, z, 2.5f) == true) continue;   // roads and villages
+                // The jungle's own trees stand back from the village a little further, so its palms show.
+                if (layer.Pool == "noor" && towns?.SiteAt(x, z, 1.3f) is { Kind: not "outpost" }) continue;
+                // Bamboo only in its groves; the jungle's own trees thin out in a grove's heart.
+                float grove = layer.Where == "grove" || layer.Pool == "noor" ? Grove(x, z, World.NearWater(gx, gz, 15)) : 0;
+                if (layer.Where == "grove" && grove < 0) continue;
+                if (layer.Pool == "noor" && grove > .06f) continue;
+                // Palms round the villages: just outside their houses, out to 1.8 times their radius.
+                if (layer.Where == "village" && Settlements.Current?.SiteAt(x, z, 1.8f) is not { Kind: not "outpost" }) continue;
                 float dx = World.Ground(gx + 1, gz) - World.Ground(gx - 1, gz), dz = World.Ground(gx, gz + 1) - World.Ground(gx, gz - 1);
                 float ny = 1 / MathF.Sqrt(1 + (dx * dx + dz * dz) / (4 * World.Spacing * World.Spacing));
                 if (ny < MaxSlopeNormalY) continue;
@@ -540,7 +565,11 @@ public partial class TreeScatter : Node3D
             if (c.Length < 8 || c[5] != "0") continue;
             string lod0 = dir + c[0], lod1 = dir + c[0].Replace("_LOD0", "_LOD1");
             if (!ResourceLoader.Exists(lod0) || !ResourceLoader.Exists(lod1)) continue;
-            string pool = c[1].Contains("wetland") ? "wet" : "big";
+            string pool = c[1] switch
+            {
+                "Bamboo grove" => "bamboo", "Village palm" => "palm", "Flowering accent" => "accent",
+                _ when c[1].Contains("wetland") => "wet", _ => "big",
+            };
             var l0 = MeshFromScene(ResourceLoader.Load<PackedScene>(lod0));
             var l1 = MeshFromScene(ResourceLoader.Load<PackedScene>(lod1));
             var box = l0.GetAabb();
@@ -559,7 +588,7 @@ public partial class TreeScatter : Node3D
             _trunkRadius.Add(trunk); _footRadius.Add(foot);
             _kinds.Add(new Kind(lods, trunk, foot, box.Size.Y, MathF.Max(box.Size.X, box.Size.Z) * .3f, pool, $"{c[2]} {c[4]}"));
         }
-        GD.Print($"[trees] tree pack: {_kinds.Count(k => k.Pool == "big")} big, {_kinds.Count(k => k.Pool == "wet")} waterside");
+        GD.Print($"[trees] tree pack: {string.Join(", ", _kinds.Where(k => k.Pool != "noor").GroupBy(k => k.Pool).Select(g => $"{g.Count()} {g.Key}"))}");
         if (_kinds.Any(k => k.Pool != "noor")) CallDeferred(MethodName.StartBake);
     }
 
@@ -729,6 +758,34 @@ public partial class TreeScatter : Node3D
         Walk(root, Transform3D.Identity);
         root.Free();
         return result;
+    }
+
+    /// <summary>Tests: the heart of the nearest bamboo grove to <paramref name="near"/> (dry ground, out of villages).</summary>
+    internal Vector3? TestGrove(Vector3 near)
+    {
+        for (float r = 0; r < 1500; r += 12)
+            for (float a = 0; a < MathF.Tau; a += 12 / MathF.Max(12, r))
+            {
+                float x = near.X + MathF.Cos(a) * r, z = near.Z + MathF.Sin(a) * r;
+                var (fx, fz) = World.ToSample(x, z);
+                int gx = (int)MathF.Round(fx), gz = (int)MathF.Round(fz);
+                if (World.NearWater(gx, gz, 2) || Settlements.Current?.KeepClear(x, z, 4) == true) continue;
+                if (Grove(x, z, World.NearWater(gx, gz, 15)) > .12f) return new Vector3(x, World.HeightAt(x, z), z);
+            }
+        return null;
+    }
+
+    /// <summary>Bamboo groves: slow value noise (~90 m between knots) above a threshold, lower by rivers. Negative
+    /// outside a grove, 0 at its edge, rising toward its heart.</summary>
+    private static float Grove(float x, float z, bool nearWater)
+    {
+        float fx = x / 90f + 4096, fz = z / 90f + 4096;
+        int ix = (int)fx, iz = (int)fz;
+        float u = fx - ix, v = fz - iz;
+        u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+        float N(int a, int b) => Unit(Hash((uint)a, (uint)b, 777u));
+        float n = (N(ix, iz) * (1 - u) + N(ix + 1, iz) * u) * (1 - v) + (N(ix, iz + 1) * (1 - u) + N(ix + 1, iz + 1) * u) * v;
+        return n - (nearWater ? .6f : .74f);
     }
 
     private static float Unit(uint h) => (h & 0xFFFFFF) / (float)0x1000000;

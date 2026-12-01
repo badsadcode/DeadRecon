@@ -35,10 +35,10 @@ public partial class TimeOfDay : Node
         new(0,    C(.05f,.08f,.17f), C(.11f,.15f,.25f), C(.03f,.04f,.05f), C(.10f,.14f,.22f), C(.5f,.6f,.9f),    0,    .50f, .0009f, .5f, .008f, 0,   1.55f, 1),
         new(4.8f, C(.07f,.10f,.20f), C(.20f,.20f,.28f), C(.04f,.05f,.06f), C(.16f,.18f,.24f), C(.6f,.5f,.6f),    0,    .52f, .0011f, .9f, .012f, .1f, 1.5f, .8f),
         new(5.8f, C(.24f,.31f,.45f), C(.80f,.60f,.50f), C(.10f,.11f,.10f), C(.56f,.53f,.53f), C(1f,.62f,.38f),   .55f, .90f, .0014f, 1f,  .020f, .9f, 1.35f, 0),
-        new(7.2f, C(.32f,.45f,.60f), C(.88f,.80f,.66f), C(.14f,.16f,.12f), C(.74f,.72f,.64f), C(1f,.83f,.60f),   1.25f, 1.30f, .0010f, .7f, .016f, .5f, 1.32f, 0),
-        new(10,   C(.33f,.48f,.62f), C(.78f,.82f,.76f), C(.14f,.17f,.12f), C(.66f,.72f,.66f), C(1f,.95f,.86f),   1.35f, 1.40f, .0007f, .15f, .008f, .2f, 1.28f, 0),
-        new(15,   C(.33f,.48f,.62f), C(.80f,.82f,.74f), C(.14f,.17f,.12f), C(.68f,.72f,.64f), C(1f,.93f,.82f),   1.3f, 1.40f,  .0007f, .15f, .008f, .25f, 1.28f, 0),
-        new(17.3f,C(.30f,.42f,.58f), C(.90f,.76f,.58f), C(.14f,.15f,.11f), C(.74f,.68f,.58f), C(1f,.76f,.48f),   1.15f, 1.20f, .0009f, .4f, .018f, .65f, 1.3f, 0),
+        new(7.2f, C(.32f,.45f,.60f), C(.88f,.80f,.66f), C(.14f,.16f,.12f), C(.66f,.70f,.66f), C(1f,.83f,.60f),   1.25f, 1.30f, .0007f, .7f, .012f, .5f, 1.32f, 0),
+        new(10,   C(.33f,.48f,.62f), C(.78f,.82f,.76f), C(.14f,.17f,.12f), C(.50f,.62f,.62f), C(1f,.95f,.86f),   1.35f, 1.40f, .0003f, .03f, .005f, .2f, 1.28f, 0),
+        new(15,   C(.33f,.48f,.62f), C(.80f,.82f,.74f), C(.14f,.17f,.12f), C(.52f,.62f,.60f), C(1f,.93f,.82f),   1.3f, 1.40f,  .0003f, .03f, .005f, .25f, 1.28f, 0),
+        new(17.3f,C(.30f,.42f,.58f), C(.90f,.76f,.58f), C(.14f,.15f,.11f), C(.70f,.67f,.58f), C(1f,.76f,.48f),   1.15f, 1.20f, .0006f, .4f, .014f, .65f, 1.3f, 0),
         new(18.4f,C(.22f,.24f,.40f), C(.88f,.55f,.42f), C(.10f,.09f,.09f), C(.58f,.48f,.45f), C(1f,.52f,.28f),   .5f,  .90f, .0012f, .6f, .020f, .95f, 1.3f, 0),
         new(19.4f,C(.09f,.10f,.22f), C(.30f,.24f,.32f), C(.05f,.05f,.06f), C(.22f,.20f,.28f), C(.6f,.4f,.5f),    0,    .52f, .0010f, .5f, .012f, .3f, 1.45f, .5f),
         new(21,   C(.05f,.08f,.17f), C(.11f,.15f,.25f), C(.03f,.04f,.05f), C(.10f,.14f,.22f), C(.5f,.6f,.9f),    0,    .50f, .0009f, .5f, .008f, 0,   1.55f, 1),
@@ -53,7 +53,7 @@ public partial class TimeOfDay : Node
         Environment.VolumetricFogAnisotropy = .55f;          // forward scattering: beams glow toward the sun
         Environment.VolumetricFogLength = 64;          // shorter: more of the grid close by, where the shafts are
         Environment.VolumetricFogDetailSpread = 2.2f;
-        Environment.VolumetricFogAmbientInject = .15f;
+        Environment.VolumetricFogAmbientInject = .04f;   // ambient lit the whole volume evenly: a milky wash, not beams
         Environment.TonemapMode = Godot.Environment.ToneMapper.Aces;
         Environment.SsaoIntensity = 1.5f;   // gentler contact shadows: under the canopy everything is already in shade
         Environment.TonemapWhite = 6;
@@ -137,7 +137,9 @@ public partial class TimeOfDay : Node
         Environment.FogLightColor = fog;
         weather?.SetRainLight(fog.Lerp(new Color(.9f, .92f, 1f), flash), Math.Clamp(bright + flash, 0, 1));
         Environment.FogDensity = k.FogDensity * (1 + 2.2f * rain);
-        Environment.FogHeightDensity = .0015f + .004f * k.Mist;
+        // Valley mist only when the key says so (dawn, dusk, night) and in rain: the lowland sits right at FogHeight,
+        // so any base density here was a milky veil over the whole valley all day (Tom: "makes the jungle look bland").
+        Environment.FogHeightDensity = .0002f + .0045f * Math.Max(k.Mist, .6f * rain);
         Environment.VolumetricFogEnabled = DeadRecon.UI.Settings.LightShafts;
         Environment.VolumetricFogDensity = k.Shafts * .7f * (1 + .2f * rain);   // thicker fog darkens everything: the god rays (post) do the beams
         // Low sun: less (a golden-hour sun lights the whole fog volume orange, even behind you).
@@ -156,14 +158,14 @@ public partial class TimeOfDay : Node
         float wet = Math.Clamp(rain * 1.3f, 0, 1);
         post.SetShaderParameter("sun_dir", Sun.GlobalTransform.Basis.Z);
         post.SetShaderParameter("sun_color", k.SunColor * Math.Clamp(k.SunEnergy, 0, 1.4f));
-        post.SetShaderParameter("haze", (.1f + .2f * low) * up * (1 - wet));
+        post.SetShaderParameter("haze", (.05f + .2f * low) * up * (1 - wet));
         post.SetShaderParameter("rays", (.12f + .16f * low) * up * (1 - wet) * (DeadRecon.UI.Settings.LightShafts ? 1 : 0));
         // Day: cool shadows, warm light. Golden hour: warmer. Night: blue and muted. Rain: grey and flat.
         var shadow = new Vector3(.94f, 1f, 1.07f).Lerp(new Vector3(.88f, .96f, 1.16f), dark);
         var high = new Vector3(1.04f, 1f, .93f).Lerp(new Vector3(1.1f, .99f, .82f), low * up).Lerp(new Vector3(.97f, 1f, 1.06f), dark);
         post.SetShaderParameter("shadow_tint", shadow.Lerp(new Vector3(.98f, 1f, 1.02f), wet));
         post.SetShaderParameter("highlight_tint", high.Lerp(new Vector3(1f, 1f, 1f), wet));
-        post.SetShaderParameter("saturation", Mathf.Lerp(1.12f, .82f, dark) * Mathf.Lerp(1, .86f, wet));
+        post.SetShaderParameter("saturation", Mathf.Lerp(1.2f, .82f, dark) * Mathf.Lerp(1, .86f, wet));   // Vietnam is green (Tom's photos)
         post.SetShaderParameter("contrast", Mathf.Lerp(1.07f, 1.02f, wet));
         post.SetShaderParameter("vignette", .18f + .1f * dark);
         post.SetShaderParameter("lift", .012f * (1 - dark * .7f));

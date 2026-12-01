@@ -83,7 +83,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels") || a.StartsWith("--packtest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -483,6 +483,7 @@ public partial class Main : Node3D
 		if (Arg("garrisontest", "") != "") _ = RunGarrisonTest(Arg("garrisontest", ""));
 		if (Arg("gopstest", "") != "") _ = RunGarrisonOpTest(Arg("gopstest", ""));
 		if (Arg("boattest", "") != "") _ = RunBoatTest(Arg("boattest", ""));
+		if (Arg("packtest", "") != "") _ = RunPackTest(Arg("packtest", ""));
 		if (Arg("exportmodels", "") != "") _ = RunExportModels(Arg("exportmodels", ""));
 		if (Arg("settingtest", "") != "") _ = RunSettingTest(Arg("settingtest", ""));
 		if (Arg("snaketest", "") != "") _ = RunSnakeTest(Arg("snaketest", ""));
@@ -3070,6 +3071,55 @@ public partial class Main : Node3D
 		GetTree().Quit();
 	}
 
+	/// <summary>The second tree pack: a bamboo grove, palms round a village, and the valley from above.</summary>
+	private async Task RunPackTest(string dir)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			async Task Shot(string name) { await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+			_time.Frozen = true; _time.Hour = 9.5f;
+			_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+			_walker.Invulnerable = true; _walker.Holstered = true;
+			for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+			void Look(Vector3 at) { var d = at - _walker.Camera.GlobalPosition; _walker.Look(Mathf.RadToDeg(MathF.Atan2(-d.X, -d.Z)), Mathf.RadToDeg(MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()))); }
+			async Task Go(Vector3 at, Vector3 look, bool fly)
+			{
+				_walker.SetFlying(fly);
+				_walker.GlobalPosition = at; _walker.Velocity = Vector3.Zero;
+				for (int f = 0; f < 900 && !_terrain.HasCollisionAt(at); f++) await Frames(1);
+				await Frames(150);
+				Look(look); await Frames(20);
+			}
+			var village = _towns.Sites.First(s => s.Name == "Vitao");
+			var grove = _trees.TestGrove(village.Centre);
+			GD.Print($"[packtest] grove at {grove}");
+			if (grove is { } g)
+			{
+				var edge = g + new Vector3(28, 0, 10); edge.Y = _world.HeightAt(edge.X, edge.Z) + 1.7f;
+				await Go(edge, g + Vector3.Up * 4, false);
+				await Shot("1_grove_edge");
+				var inside = g with { Y = g.Y + 1.7f };
+				await Go(inside, inside + new Vector3(10, 2, 3), false);
+				await Shot("2_grove_inside");
+				await Go(g + new Vector3(60, 45, 60), g, true);
+				await Shot("3_grove_above");
+			}
+			var ring = village.Centre + new Vector3(village.Radius * 1.9f, 0, 0); ring.Y = _world.HeightAt(ring.X, ring.Z) + 1.7f;
+			await Go(ring, village.Centre + Vector3.Up * 6, false);
+			await Shot("4_village_palms");
+			await Go(village.Centre + new Vector3(-90, 70, -90), village.Centre, true);
+			await Shot("5_village_above");
+			var high = village.Centre + new Vector3(300, 160, 300);
+			await Go(high, village.Centre + new Vector3(-400, 0, -200), true);
+			await Shot("6_valley");
+			_walker.SetFlying(false);
+		}
+		catch (Exception e) { GD.PrintErr($"[packtest] FAILED: {e}"); }
+		GetTree().Quit();
+	}
+
 	/// <summary>
 	/// --exportmodels=&lt;dir&gt;: the game's built-from-code models as .glb files for Blender (Tom: "maybe I could tweak
 	/// them a little bit"). Each is built on flat ground at the origin (BakedWorld.Flat), +Y up, metres, with
@@ -4995,7 +5045,7 @@ public partial class Main : Node3D
 			FogEnabled = true,
 			FogLightColor = new Color(.64f, .71f, .64f),
 			FogDensity = .0007f,
-			FogAerialPerspective = .7f,
+			FogAerialPerspective = .35f,     // far hills fade to the blue-green fog, not the pale horizon (Tom: "weird haze")
 			FogSkyAffect = .5f,
 			FogHeight = 220,           // metres above sea level: valleys below this fill with mist
 			FogHeightDensity = .0015f,
