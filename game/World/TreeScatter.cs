@@ -547,7 +547,12 @@ public partial class TreeScatter : Node3D
             // The pack's leaves are a brighter, yellower green than the NoorForm jungle: pulled toward it.
             foreach (var mesh in new[] { l0, l1 })
                 for (int si = 0; si < mesh.GetSurfaceCount(); si++)
-                    if (mesh.SurfaceGetMaterial(si) is ShaderMaterial sm && sm.Shader == _leafShader) sm.SetShaderParameter("albedo", new Color(.7f, .8f, .66f));
+                {
+                    if (mesh.SurfaceGetMaterial(si) is not ShaderMaterial sm) continue;
+                    if (sm.Shader == _leafShader) sm.SetShaderParameter("albedo", new Color(.7f, .8f, .66f));
+                    // ...and some barks are pale (rosewood, crape myrtle, tung): darker and browner, like the jungle's.
+                    else if (sm.Shader == _barkShader) sm.SetShaderParameter("albedo", new Color(.5f, .45f, .38f));
+                }
             var lods = new[] { l0, l1, l1, l1 };
             _variants.Add(lods);
             float trunk = MeasureTrunk(l0, .4f, 1.8f, .85f), foot = MeasureTrunk(l0, .02f, .45f, .7f);
