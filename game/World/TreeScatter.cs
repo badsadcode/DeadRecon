@@ -37,16 +37,21 @@ public partial class TreeScatter : Node3D
         // Tom's tree pack (assets/trees/vietnam): dipterocarp giants, figs and rosewoods at their real size, one every
         // ~26 m, standing out of the NoorForm canopy; mangroves and fan palms along the water.
         new("big", Spacing: 26f, Fill: .62f, MinScale: .8f, MaxScale: 1.05f, GiantChance: 0, LodBias: 0, Shade: .74f, HideFromLod: -1, Salt: 2000, Pool: "big"),
-        new("waterside", Spacing: 7f, Fill: .5f, MinScale: .8f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .72f, HideFromLod: -1, Salt: 3000, Pool: "wet", ByWater: true),
+        new("waterside", Spacing: 7f, Fill: .5f, MinScale: .8f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .72f, HideFromLod: 3, Salt: 3000, Pool: "wet", ByWater: true),
         // Second pack (Tom: "bamboos, palms, and those new trees"): moso bamboo in groves (patches, likelier near the
         // rivers; the jungle thins inside them), coconut, royal and areca palms in a ring round the villages, and the odd
         // flame of the forest for a splash of red. Sal and neem join the "big" pool.
-        new("bamboo", Spacing: 4.5f, Fill: .85f, MinScale: .85f, MaxScale: 1.15f, GiantChance: 0, LodBias: 0, Shade: .8f, HideFromLod: -1, Salt: 4000, Pool: "bamboo", Where: "grove"),
-        new("palms", Spacing: 8f, Fill: .6f, MinScale: .85f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .82f, HideFromLod: -1, Salt: 5000, Pool: "palm", Where: "village"),
-        new("flowering", Spacing: 70f, Fill: .35f, MinScale: .9f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .85f, HideFromLod: -1, Salt: 6000, Pool: "accent"),
+        // Bamboo is dense: its lighter model up close, flat cards from 35 m (LodBias 1), shadows only near you.
+        // The smaller pack trees (here and below) aren't drawn past 380 m: specks under the canopy, ~1000 draw calls.
+        new("bamboo", Spacing: 5.5f, Fill: .75f, MinScale: .85f, MaxScale: 1.15f, GiantChance: 0, LodBias: 1, Shade: .8f, HideFromLod: 3, Salt: 4000, Pool: "bamboo", Where: "grove"),
+        new("palms", Spacing: 8f, Fill: .6f, MinScale: .85f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .82f, HideFromLod: 3, Salt: 5000, Pool: "palm", Where: "village"),
+        new("flowering", Spacing: 70f, Fill: .35f, MinScale: .9f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .85f, HideFromLod: 3, Salt: 6000, Pool: "accent"),
     };
 
     /// <summary>A tree model: its detail levels, sizes at scale 1 and which layer pool it belongs to.</summary>
+    /// <summary>--perftest: tree pools left out (--skippools=bamboo,palm), to see what each costs.</summary>
+    private static readonly HashSet<string> SkipPools = new(OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--skippools="))?.Substring(12).Split(',') ?? Array.Empty<string>());
+
     private sealed record Kind(ArrayMesh[] Lods, float TrunkR, float FootR, float Height, float CrownR, string Pool, string Name);
     private readonly List<Kind> _kinds = new();
 
@@ -281,6 +286,7 @@ public partial class TreeScatter : Node3D
         foreach (var layer in Layers)
         {
             // This layer's trees: three kinds from its pool for this cell.
+            if (SkipPools.Contains(layer.Pool)) continue;
             var pool = Enumerable.Range(0, _kinds.Count).Where(v => _kinds[v].Pool == layer.Pool).ToList();
             if (pool.Count == 0) continue;
             for (int k = 0; k < VariantsPerCell; k++) picks[k] = pool[(int)(Hash((uint)i, (uint)j, 11u + (uint)k + layer.Salt) % (uint)pool.Count)];
@@ -348,7 +354,7 @@ public partial class TreeScatter : Node3D
                 // For AI sight and bullets: trunk up to where the crown starts, crown as a leafy cylinder. Model is ~17 m tall.
                 float height = kind.Height * scale, trunkR = _trunkRadius[picks[k2]] * scale;
                 treeRef.Plant = new Foliage.Plant(x, z, baseY, Math.Max(trunkR, .06f), height * .62f,
-                                                  height * .55f, height, kind.CrownR * scale, layer.LodBias > 0 ? .55f : .35f, treeRef, FootRadius: _footRadius[picks[k2]] * scale);
+                                                  height * .55f, height, kind.CrownR * scale, layer.Name == "understory" ? .55f : .35f, treeRef, FootRadius: _footRadius[picks[k2]] * scale);
                 blockers.Add(treeRef.Plant);
                 refs.Add((k2, treeRef));
                 tints[k2].Add(Tint(Hash(ax, az, s + 10), layer.Shade));
@@ -590,9 +596,18 @@ public partial class TreeScatter : Node3D
                 }
             var lods = new[] { l0, l1, l1, l1 };
             _variants.Add(lods);
-            float trunk = MeasureTrunk(l0, .4f, 1.8f, .85f), foot = MeasureTrunk(l0, .02f, .45f, .7f);
+            // The trunk's core, not its outline: near the top of the range, buttresses, stilt roots and the separate stems
+            // of a clump all counted, and bullets stopped on invisible 5 m pillars (Tom: "can't hit anything"). A low
+            // percentile finds the ring of the main trunk; a clump (bamboo, clustering palms) has no main trunk, so its
+            // stems are thin and shots mostly pass between them.
+            float trunk = MeasureTrunk(l0, .4f, 1.8f, .2f) * 1.15f, foot = MeasureTrunk(l0, .02f, .45f, .2f) * 1.15f;
+            bool clump = pool == "bamboo" || c[2].Contains("Areca") || c[2].Contains("fan palm");
+            if (clump) { trunk = .1f; foot = .12f; }
+            if (pool == "bamboo") foot = -1;   // walk through a clump (Tom: "they're like a wall")
+            trunk = MathF.Min(trunk, 1.1f); foot = MathF.Min(foot, 1.3f);
             _trunkRadius.Add(trunk); _footRadius.Add(foot);
             _kinds.Add(new Kind(lods, trunk, foot, box.Size.Y, MathF.Max(box.Size.X, box.Size.Z) * .3f, pool, $"{c[2]} {c[4]}"));
+            if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--treesizes"))) GD.Print($"[treesize] {c[2]} {c[4]} ({pool}): trunk {trunk:0.00} m, foot {foot:0.00} m, height {box.Size.Y:0.0}, crown {MathF.Max(box.Size.X, box.Size.Z) * .3f:0.0}, tris {l0.GetFaces().Length / 3}");
         }
         GD.Print($"[trees] tree pack: {string.Join(", ", _kinds.Where(k => k.Pool != "noor").GroupBy(k => k.Pool).Select(g => $"{g.Count()} {g.Key}"))}");
         if (_kinds.Any(k => k.Pool != "noor")) CallDeferred(MethodName.StartBake);
@@ -672,12 +687,13 @@ public partial class TreeScatter : Node3D
             st2.Commit(card);
             card.SurfaceSetMaterial(1, topMat);
             k.Lods[3] = card;
+            k.Lods[2] = card;   // pack trees: cards from 140 m (they kept a 2-6k triangle model to 380 m: millions per frame)
             baked++;
         }
         vp.QueueFree();
         GD.Print($"[trees] baked far cards for {baked} pack trees");
         // Cells already drawn at the far level: again, with the cards.
-        foreach (var cell in _cells.Values) if (cell.Lod == LodUntil.Length - 1) SetLod(cell, cell.Lod);
+        foreach (var cell in _cells.Values) if (cell.Lod >= 1) SetLod(cell, cell.Lod);
     }
 
     /// <summary>Wind for a model that has none (Tom's pack): sway grows with height, branches bend in the crown,

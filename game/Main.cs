@@ -83,7 +83,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels") || a.StartsWith("--packtest") || a.StartsWith("--misttest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels") || a.StartsWith("--packtest") || a.StartsWith("--misttest") || a.StartsWith("--perftest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -357,7 +357,7 @@ public partial class Main : Node3D
 		AddChild(new DeadRecon.World.RegionClock { Name = "RegionClock", Player = _walker });
 		AddChild(new Fireflies { Camera = _walker.Camera, World = _world });
 		AddChild(new Atmosphere { Camera = _walker.Camera, World = _world });
-		AddChild(new MistBanks { World = _world, Viewer = _walker });   // valley mist, in patches (Tom's photos)
+		if (Arg("nomist", "") == "") AddChild(new MistBanks { World = _world, Viewer = _walker });   // valley mist, in patches (Tom's photos)
 		AddChild(new DeadRecon.Audio.Ambience { Camera = _walker.Camera });
 		AddChild(new DeadRecon.Combat.Ballistics());
 		_walker.SurfaceAt = p =>
@@ -484,6 +484,7 @@ public partial class Main : Node3D
 		if (Arg("garrisontest", "") != "") _ = RunGarrisonTest(Arg("garrisontest", ""));
 		if (Arg("gopstest", "") != "") _ = RunGarrisonOpTest(Arg("gopstest", ""));
 		if (Arg("boattest", "") != "") _ = RunBoatTest(Arg("boattest", ""));
+		if (Arg("perftest", "") != "") _ = RunPerfTest(Arg("perftest", ""));
 		if (Arg("misttest", "") != "") _ = RunMistTest(Arg("misttest", ""));
 		if (Arg("packtest", "") != "") _ = RunPackTest(Arg("packtest", ""));
 		if (Arg("exportmodels", "") != "") _ = RunExportModels(Arg("exportmodels", ""));
@@ -3070,6 +3071,49 @@ public partial class Main : Node3D
 		}
 		catch (Exception e) { GD.PrintErr($"[gopstest] FAILED: {e}"); }
 		DeadRecon.World.Region.TestFile = null;
+		GetTree().Quit();
+	}
+
+	/// <summary>Frame rate (vsync off) at fixed spots: the start, a village, a bamboo grove, over the jungle. Run it with
+	/// --nomist=1 / --skippools=... to see what each thing costs.</summary>
+	private async Task RunPerfTest(string tag)
+	{
+		try
+		{
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+			Engine.MaxFps = 0;
+			_time.Frozen = true; _time.Hour = 18.3f;
+			_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+			_walker.Invulnerable = true;
+			for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+			void Look(Vector3 at) { var d = at - _walker.Camera.GlobalPosition; _walker.Look(Mathf.RadToDeg(MathF.Atan2(-d.X, -d.Z)), Mathf.RadToDeg(MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()))); }
+			var start = _walker.GlobalPosition;
+			var village = _towns.Sites.First(s => s.Name == "Vitao");
+			var grove = _trees.TestGrove(village.Centre) ?? village.Centre;
+			var spots = new (string Name, Vector3 At, Vector3 Look, bool Fly)[]
+			{
+				("start", start + Vector3.Up * 1.7f, start + new Vector3(50, 2, 20), false),
+				("village", village.Centre + new Vector3(village.Radius * 1.3f, 1.7f, 0), village.Centre, false),
+				("grove", grove + new Vector3(30, 1.7f, 0), grove, false),
+				("air", village.Centre + new Vector3(200, 120, 200), village.Centre, true),
+				("start-again", start + Vector3.Up * 1.7f, start + new Vector3(50, 2, 20), false),   // the first is still baking cards
+			};
+			foreach (var (name, at0, look, fly) in spots)
+			{
+				var at = at0; if (!fly) at.Y = _world.HeightAt(at.X, at.Z) + 1.7f;
+				_walker.SetFlying(fly); _walker.GlobalPosition = at; _walker.Velocity = Vector3.Zero;
+				for (int f = 0; f < 900 && !_terrain.HasCollisionAt(at); f++) await Frames(1);
+				await Frames(240);
+				Look(look); await Frames(60);
+				ulong t0 = Time.GetTicksUsec(); int n = 0; double worst = 0; ulong last = t0;
+				while (n < 240) { await Frames(1); ulong now = Time.GetTicksUsec(); worst = Math.Max(worst, (now - last) / 1000.0); last = now; n++; }
+				double ms = (Time.GetTicksUsec() - t0) / 1000.0 / n;
+				var rs = RenderingServer.Singleton;
+				GD.Print($"[perf] {tag} {name}: {1000 / ms:0} fps ({ms:0.0} ms, worst {worst:0} ms), {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draws, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1000} k tris");
+			}
+		}
+		catch (Exception e) { GD.PrintErr($"[perf] FAILED: {e}"); }
 		GetTree().Quit();
 	}
 

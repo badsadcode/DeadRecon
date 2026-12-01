@@ -19,7 +19,8 @@ public static class Foliage
         float LeafBottom, float LeafTop, float LeafRadius,
         float Density,                                   // optical depth per metre inside the leaves
         object? Tag = null,                              // who placed it (trees: a handle TreeScatter understands)
-        float FootRadius = 0);                           // root flare at the ground, for walking into (0 = same as trunk)
+        float FootRadius = 0);                           // root flare at the ground, for walking into (0 = same as trunk;
+                                                         // below 0: you walk through it, like a bamboo clump)
 
     /// <summary>A bullet hit a trunk: (plant, hit point, bullet direction, damage). TreeScatter listens.</summary>
     public static event Action<Plant, Vector3, Vector3, float>? TrunkHit;
@@ -96,7 +97,7 @@ public static class Foliage
     {
         foreach (var p in TrunksNear(pos, radius + 2.5f))
         {
-            if (pos.Y + 1.5f < p.BaseY || pos.Y > p.BaseY + p.TrunkTop) continue;
+            if (p.FootRadius < 0 || pos.Y + 1.5f < p.BaseY || pos.Y > p.BaseY + p.TrunkTop) continue;
             var d = new Vector2(pos.X - p.X, pos.Z - p.Z);
             float min = radius + Math.Max(p.TrunkRadius, p.FootRadius), len = d.Length();
             if (len >= min) continue;
