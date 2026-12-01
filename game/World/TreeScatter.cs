@@ -556,7 +556,13 @@ public partial class TreeScatter : Node3D
     private void LoadPack()
     {
         const string dir = "res://assets/trees/vietnam/";
-        if (!FileAccess.FileExists(dir + "catalog.csv")) return;
+        if (!FileAccess.FileExists(dir + "catalog.csv"))
+        {
+            // Happened once: Godot imported the CSV as a translation and the export left the file itself out, so the
+            // EXE had none of the pack's trees while the editor had them all. catalog.csv.import must say importer="keep".
+            if (DirAccess.DirExistsAbsolute(dir)) GD.PushWarning("[trees] assets/trees/vietnam has models but no catalog.csv: the pack's trees are off.");
+            return;
+        }
         using var f = FileAccess.Open(dir + "catalog.csv", FileAccess.ModeFlags.Read);
         f.GetLine();
         while (!f.EofReached())
