@@ -83,7 +83,7 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -326,6 +326,8 @@ public partial class Main : Node3D
 			},
 			Despawn = g => { _guards.Remove(g); g.QueueFree(); },
 		});
+		// The Boatmen (docs/LIVING_WORLD_PLAN.md step 4): landings, captains, trade boats on the rivers.
+		AddChild(new Boatmen { World = _world, Towns = _towns, Player = _walker });
 		AddChild(new Landmarks
 		{
 			World = _world, Towns = _towns, Viewer = _walker,
@@ -480,6 +482,7 @@ public partial class Main : Node3D
 		if (Arg("slottest", "") != "") _ = RunSlotTest(Arg("slottest", ""));
 		if (Arg("garrisontest", "") != "") _ = RunGarrisonTest(Arg("garrisontest", ""));
 		if (Arg("gopstest", "") != "") _ = RunGarrisonOpTest(Arg("gopstest", ""));
+		if (Arg("boattest", "") != "") _ = RunBoatTest(Arg("boattest", ""));
 		if (Arg("settingtest", "") != "") _ = RunSettingTest(Arg("settingtest", ""));
 		if (Arg("snaketest", "") != "") _ = RunSnakeTest(Arg("snaketest", ""));
 		if (Arg("rocktest", "") != "") _ = RunRockTest(Arg("rocktest", ""));
@@ -3062,6 +3065,92 @@ public partial class Main : Node3D
 			_walker.SetFlying(false);
 		}
 		catch (Exception e) { GD.PrintErr($"[gopstest] FAILED: {e}"); }
+		DeadRecon.World.Region.TestFile = null;
+		GetTree().Quit();
+	}
+
+	/// <summary>The Boatmen: a landing from above and from its jetty, a ride down the river, a trade boat.</summary>
+	private async Task RunBoatTest(string dir)
+	{
+		try
+		{
+			Directory.CreateDirectory(dir);
+			async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+			async Task Shot(string name) { await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png")); }
+			string file = Path.Combine(dir, "region_test.json");
+			if (File.Exists(file)) File.Delete(file);
+			DeadRecon.World.Region.TestFile = file;
+			DeadRecon.World.Region.Load(_world.Name, _towns);
+			_time.Frozen = true; _time.Hour = 9.5f;
+			_weather.AutoChange = false; _weather.SetNow(Weather.Kind.Clear);
+			_walker.Invulnerable = true; _walker.Holstered = true;
+			for (int f = 0; f < 1800 && (_waitingForGround || !_terrain.Settled); f++) await Frames(1);
+			var boats = Boatmen.Current!;
+			foreach (var d in Boatmen.Docks) GD.Print($"[boattest] {d.Name}: net {d.Net}, line {d.Line} i{d.Index}, water {d.Water.X:0},{d.Water.Z:0} @ {d.Water.Y:0.0}, bank {d.Bank.Y:0.0}");
+			var dock = Boatmen.Docks.First(d => Boatmen.Docks.Any(x => x != d && x.Net == d.Net));
+			void Look(Vector3 at) { var d = at - _walker.Camera.GlobalPosition; _walker.Look(Mathf.RadToDeg(MathF.Atan2(-d.X, -d.Z)), Mathf.RadToDeg(MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()))); }
+			var inland = (dock.Bank - dock.Water) with { Y = 0 }; inland = inland.Normalized();
+			var side = new Vector3(-inland.Z, 0, inland.X);
+			_walker.SetFlying(true);
+			var up = dock.Bank + inland * 25 + side * 18 + Vector3.Up * 16;
+			_walker.GlobalPosition = up; _walker.Velocity = Vector3.Zero;
+			for (int f = 0; f < 600 && !_terrain.HasCollisionAt(up); f++) await Frames(1);
+			await Frames(90);
+			Look(dock.Water); await Frames(20);
+			await Shot("1_landing_above");
+			// On the bank by the captain, looking at him and the jetty.
+			_walker.SetFlying(false);
+			var stand = dock.Captain + inland * 2.2f + side * 1.2f; stand.Y = _world.HeightAt(stand.X, stand.Z) + .3f;
+			_walker.GlobalPosition = stand; await Frames(60);
+			Look(dock.Captain + Vector3.Up * 1.4f); await Frames(20);
+			await Shot("2_captain");
+			GD.Print($"[boattest] at the captain: {_walker.GlobalPosition.DistanceTo(dock.Captain):0.0} m; Boatmen standing {DeadRecon.World.Region.Standing(DeadRecon.World.Region.Side.Boatmen):0}");
+			// Talk: trade (buy a rice parcel with base stores), then goodbye.
+			async Task Press(Key k) { Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Pressed = true }); await Frames(3); Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Pressed = false }); await Frames(3); }
+			DeadRecon.Gear.Kit.Current!.Add(DeadRecon.Gear.ItemDef.Supplies, 10, quiet: true);
+			Input.MouseMode = Input.MouseModeEnum.Captured;
+			await Press(Key.F); await Frames(10);
+			await Shot("2b_talk");
+			await Press(Key.Key1); await Frames(10);
+			await Shot("2c_trade");
+			int rice = DeadRecon.Gear.Kit.Current!.AllItems.Where(x => x.Def == DeadRecon.Gear.ItemDef.RiceParcel).Sum(x => x.Count);
+			await Press(Key.Key3); await Frames(10);
+			int rice2 = DeadRecon.Gear.Kit.Current!.AllItems.Where(x => x.Def == DeadRecon.Gear.ItemDef.RiceParcel).Sum(x => x.Count);
+			GD.Print($"[boattest] bought rice: parcels {rice} -> {rice2}, supplies 10 -> {DeadRecon.Base.Structures.Supplies()}, Boatmen {DeadRecon.World.Region.Standing(DeadRecon.World.Region.Side.Boatmen):0} ({DeadRecon.World.Region.StandingWhy(DeadRecon.World.Region.Side.Boatmen)})");
+			await Press(Key.Key7); await Press(Key.Key4); await Frames(5);
+			// A ride.
+			if (!boats.TestRide()) GD.Print("[boattest] no ride possible");
+			await Frames(240);
+			GD.Print($"[boattest] riding: {boats.Riding}, at {boats.RidingAt}, walker {_walker.GlobalPosition}");
+			Look(_walker.Camera.GlobalPosition + (boats.RidingAt!.Value - _walker.Camera.GlobalPosition).Normalized() * -1 + Vector3.Down * .1f);
+			await Shot("3_riding");
+			_walker.Look(_walker.Camera.GlobalRotationDegrees.Y + 180, -5); await Frames(10);
+			await Shot("4_riding_ahead");
+			float before = _time.Hour;
+			Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Pressed = true });
+			for (int f = 0; f < 200 && boats.Riding; f++) await Frames(1);
+			Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Pressed = false });
+			GD.Print($"[boattest] arrived: riding {boats.Riding}, walker {_walker.GlobalPosition}, clock {before:0.00} -> {_time.Hour:0.00}");
+			await Frames(60);
+			await Shot("5_arrived");
+			// A trade boat, from the water behind it.
+			_walker.Holstered = true;
+			_walker.SetFlying(true);
+			var (eye, _) = boats.TradeBoatView(_walker.GlobalPosition);
+			_walker.GlobalPosition = eye; for (int f = 0; f < 600 && !_terrain.HasCollisionAt(eye); f++) await Frames(1);
+			await Frames(90);
+			var (eye2, boat) = boats.TradeBoatView(_walker.GlobalPosition);
+			_walker.GlobalPosition = eye2 - Vector3.Up * 1.6f; await Frames(2);
+			Look(boat); await Frames(3);
+			await Shot("6_trade_boat");
+			// Distant ground from a hill: should be calm, not grainy (mipmaps).
+			var hill = dock.Bank + new Vector3(0, 70, 0);
+			_walker.GlobalPosition = hill; await Frames(120);
+			_walker.Look(30, -12); await Frames(20);
+			await Shot("7_far_ground");
+			_walker.SetFlying(false);
+		}
+		catch (Exception e) { GD.PrintErr($"[boattest] FAILED: {e}"); }
 		DeadRecon.World.Region.TestFile = null;
 		GetTree().Quit();
 	}

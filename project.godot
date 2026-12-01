@@ -28,6 +28,7 @@ project/assembly_name="DeadRecon"
 
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/msaa_3d=2
+textures/default_filters/anisotropic_filtering_level=4
 environment/volumetric_fog/volume_size=96
 environment/volumetric_fog/volume_depth=96
 

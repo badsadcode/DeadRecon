@@ -271,6 +271,20 @@ public partial class MapView : Control
             foreach (var (x, y) in new[] { (-10, -8), (10, -8), (-10, 8), (10, 8) }) DrawRect(new Rect2(gp + new Vector2(x, y) - Vector2.One * 2.5f, Vector2.One * 5), col);
             UiStyle.Text(this, gp + new Vector2(14, 5), gs.Name.ToUpper() + (held ? "" : "  (EMPTY)"), 12, col, bold: true);
         }
+        // Boatmen landings you've been to: a little jetty (a post and a plank) in river blue.
+        foreach (var d in DeadRecon.World.Boatmen.Docks)
+        {
+            if (!DeadRecon.World.Region.HasFound("dock:" + d.Name)) continue;
+            var p = ToScreen(d.Water.X, d.Water.Z);
+            if (p.X < -100 || p.Y < -40 || p.X > Size.X + 100 || p.Y > Size.Y + 40) continue;
+            var blue = new Color(.12f, .3f, .55f);
+            DrawCircle(p, 7, new Color(blue, .25f));
+            DrawLine(p + new Vector2(-6, 2), p + new Vector2(6, 2), blue, 3);
+            DrawLine(p + new Vector2(-3, 2), p + new Vector2(-3, 7), blue, 2);
+            DrawLine(p + new Vector2(3, 2), p + new Vector2(3, 7), blue, 2);
+            DrawLine(p + new Vector2(0, -7), p + new Vector2(0, 2), blue, 2);
+            if (_mpp < 6) UiStyle.Text(this, p + new Vector2(10, 4), d.Name, 11, blue);
+        }
         foreach (var s in DeadRecon.World.Landmarks.Spots)
         {
             if (!DeadRecon.World.Region.HasFound(s.Id)) continue;
