@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace DeadRecon.World;
@@ -25,14 +26,22 @@ public partial class TreeScatter : Node3D
     private static readonly float[] LodUntil = { 35, 140, 380, 2800 };
 
     private sealed record Layer(string Name, float Spacing, float Fill, float MinScale, float MaxScale, float GiantChance,
-                                int LodBias, float Shade, int HideFromLod, uint Salt);
+                                int LodBias, float Shade, int HideFromLod, uint Salt, string Pool = "noor", bool ByWater = false);
 
     private static readonly Layer[] Layers =
     {
         new("canopy", Spacing: 8.5f, Fill: .9f, MinScale: .75f, MaxScale: 1.45f, GiantChance: .06f, LodBias: 0, Shade: 1f, HideFromLod: -1, Salt: 0),
         // Saplings are small: in billboard range (past ~380 m) they are pixels under the canopy, so they aren't drawn.
         new("understory", Spacing: 6f, Fill: .55f, MinScale: .22f, MaxScale: .45f, GiantChance: 0, LodBias: 1, Shade: .72f, HideFromLod: 3, Salt: 1000),
+        // Tom's tree pack (assets/trees/vietnam): dipterocarp giants, figs and rosewoods at their real size, one every
+        // ~26 m, standing out of the NoorForm canopy; mangroves and fan palms along the water.
+        new("big", Spacing: 26f, Fill: .62f, MinScale: .8f, MaxScale: 1.05f, GiantChance: 0, LodBias: 0, Shade: .74f, HideFromLod: -1, Salt: 2000, Pool: "big"),
+        new("waterside", Spacing: 7f, Fill: .5f, MinScale: .8f, MaxScale: 1.1f, GiantChance: 0, LodBias: 0, Shade: .72f, HideFromLod: -1, Salt: 3000, Pool: "wet", ByWater: true),
     };
+
+    /// <summary>A tree model: its detail levels, sizes at scale 1 and which layer pool it belongs to.</summary>
+    private sealed record Kind(ArrayMesh[] Lods, float TrunkR, float FootR, float Height, float CrownR, string Pool, string Name);
+    private readonly List<Kind> _kinds = new();
 
     private readonly List<ArrayMesh[]> _variants = new(); // [variant][lod]
     private readonly List<float> _trunkRadius = new();    // per variant, measured from the model at body height (scale 1)
@@ -88,7 +97,7 @@ public partial class TreeScatter : Node3D
         public Part? Part;
         public int Index;
         public Foliage.Plant Plant;
-        public float Toughness, Scale, HeightScale, Yaw, TrunkTop;
+        public float Toughness, Scale, HeightScale, Yaw, TrunkTop, ModelHeight = TreeHeight;
         public Vector3 Base;
         public bool Felled;
         /// <summary>Damage per 0.5 m height band of the trunk: grouped shots cut, scattered shots only scar.</summary>
@@ -160,7 +169,9 @@ public partial class TreeScatter : Node3D
             _variants.Add(lods);
             _trunkRadius.Add(MeasureTrunk(lods[0], .4f, 1.8f, .85f));
             _footRadius.Add(MeasureTrunk(lods[0], .02f, .45f, .7f));
+            _kinds.Add(new Kind(lods, _trunkRadius[^1], _footRadius[^1], TreeHeight, 3.2f, "noor", $"Jungle tree {v:00}"));
         }
+        LoadPack();
         Foliage.TrunkHit += OnTrunkHit;
         if (_variants.Count == 0) GD.PushWarning("No trees found in res://assets/trees (Jungle_tree_NN_LODn.glb). The jungle will be bald.");
         _cellsPerSide = (int)MathF.Ceiling(World.Size / CellSize);
@@ -258,11 +269,14 @@ public partial class TreeScatter : Node3D
         var refs = new List<(int Slot, TreeRef Ref)>();
         var stumps = new List<(Transform3D Xf, int Variant, float Cut)>();
         var picks = new int[VariantsPerCell];
-        for (int k = 0; k < VariantsPerCell; k++) picks[k] = (int)(Hash((uint)i, (uint)j, 11u + (uint)k) % (uint)_variants.Count);
         float x0 = i * CellSize - World.Half, z0 = j * CellSize - World.Half;
 
         foreach (var layer in Layers)
         {
+            // This layer's trees: three kinds from its pool for this cell.
+            var pool = Enumerable.Range(0, _kinds.Count).Where(v => _kinds[v].Pool == layer.Pool).ToList();
+            if (pool.Count == 0) continue;
+            for (int k = 0; k < VariantsPerCell; k++) picks[k] = pool[(int)(Hash((uint)i, (uint)j, 11u + (uint)k + layer.Salt) % (uint)pool.Count)];
             var trees = new List<Transform3D>[VariantsPerCell];
             var tints = new List<Color>[VariantsPerCell];
             for (int k = 0; k < VariantsPerCell; k++) { trees[k] = new(); tints[k] = new(); }
@@ -278,7 +292,9 @@ public partial class TreeScatter : Node3D
                 var (fx, fz) = World.ToSample(x, z);
                 int gx = (int)MathF.Round(fx), gz = (int)MathF.Round(fz);
                 float y = World.Ground(gx, gz);
-                if (y > MaxHeight || World.NearWater(gx, gz, 2) || InClearing(x, z)) continue;
+                if (y > MaxHeight || InClearing(x, z)) continue;
+                // Waterside trees only along the water (within ~12 m, not in it); everything else keeps 4 m back.
+                if (layer.ByWater ? !World.NearWater(gx, gz, 6) || World.NearWater(gx, gz, 0) : World.NearWater(gx, gz, 2)) continue;
                 if (Settlements.Current?.KeepClear(x, z, 2.5f) == true) continue;   // roads and villages
                 float dx = World.Ground(gx + 1, gz) - World.Ground(gx - 1, gz), dz = World.Ground(gx, gz + 1) - World.Ground(gx, gz - 1);
                 float ny = 1 / MathF.Sqrt(1 + (dx * dx + dz * dz) / (4 * World.Spacing * World.Spacing));
@@ -289,6 +305,7 @@ public partial class TreeScatter : Node3D
                 float yaw = Unit(Hash(ax, az, s + 5)) * MathF.Tau;
                 var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3(scale, scale * (.9f + .25f * Unit(Hash(ax, az, s + 9))), scale));
                 int k2 = (int)(Hash(ax, az, s + 6) % VariantsPerCell);
+                var kind = _kinds[picks[k2]];
                 float baseY = World.HeightAt(x, z);
                 var key = (ax, az, s);
                 if (FelledTrees.TryGetValue(key, out float cutAt))
@@ -299,13 +316,14 @@ public partial class TreeScatter : Node3D
                 var treeRef = new TreeRef
                 {
                     Key = key, Index = trees[k2].Count, Toughness = WoodToughness * scale * scale, Scale = scale,
-                    HeightScale = basis.Y.Length(), Yaw = yaw, Base = new Vector3(x, baseY, z), TrunkTop = TreeHeight * scale * .62f,
+                    HeightScale = basis.Y.Length(), Yaw = yaw, Base = new Vector3(x, baseY, z), TrunkTop = kind.Height * scale * .62f,
+                    ModelHeight = kind.Height,
                 };
                 trees[k2].Add(new Transform3D(basis, new Vector3(x, baseY - .3f * scale, z)));
                 // For AI sight and bullets: trunk up to where the crown starts, crown as a leafy cylinder. Model is ~17 m tall.
-                float height = TreeHeight * scale, trunkR = _trunkRadius[picks[k2]] * scale;
+                float height = kind.Height * scale, trunkR = _trunkRadius[picks[k2]] * scale;
                 treeRef.Plant = new Foliage.Plant(x, z, baseY, Math.Max(trunkR, .06f), height * .62f,
-                                                  height * .55f, height, 3.2f * scale, layer.LodBias > 0 ? .55f : .35f, treeRef, FootRadius: _footRadius[picks[k2]] * scale);
+                                                  height * .55f, height, kind.CrownR * scale, layer.LodBias > 0 ? .55f : .35f, treeRef, FootRadius: _footRadius[picks[k2]] * scale);
                 blockers.Add(treeRef.Plant);
                 refs.Add((k2, treeRef));
                 tints[k2].Add(Tint(Hash(ax, az, s + 10), layer.Shade));
@@ -374,7 +392,7 @@ public partial class TreeScatter : Node3D
         Foliage.RemovePlant(r.Plant);
 
         var scene = GetTree().CurrentScene;
-        float s = r.Scale, height = TreeHeight * r.HeightScale, cut = cutHeight;
+        float s = r.Scale, height = r.ModelHeight * r.HeightScale, cut = cutHeight;
         var treeXf = new Transform3D(new Basis(Vector3.Up, r.Yaw).Scaled(new Vector3(s, r.HeightScale, s)), r.Base - Vector3.Up * .3f * s);
         float modelCut = (cut + .3f * s) / r.HeightScale;   // the cut height in the tree model's own space
         var dir = new Vector3(direction.X, 0, direction.Z);
@@ -504,11 +522,152 @@ public partial class TreeScatter : Node3D
         return sm;
     }
 
+    // ================================================================= Tom's tree pack (catalog.csv + LOD0/LOD1 GLBs)
+
+    /// <summary>The species in assets/trees/vietnam (catalog.csv: file, biome, name, variant, lod, height). Canopy giants,
+    /// figs and seasonal-forest trees go in the "big" pool, wetland-margin species in "wet". They come with two detail
+    /// levels: the third is the second again, and the far one is a pair of crossed cards baked from the model in game
+    /// (<see cref="BakeCards"/>; until then, the second level). No wind data in the models: it's made up from height.</summary>
+    private void LoadPack()
+    {
+        const string dir = "res://assets/trees/vietnam/";
+        if (!FileAccess.FileExists(dir + "catalog.csv")) return;
+        using var f = FileAccess.Open(dir + "catalog.csv", FileAccess.ModeFlags.Read);
+        f.GetLine();
+        while (!f.EofReached())
+        {
+            var c = f.GetLine().Split(',');
+            if (c.Length < 8 || c[5] != "0") continue;
+            string lod0 = dir + c[0], lod1 = dir + c[0].Replace("_LOD0", "_LOD1");
+            if (!ResourceLoader.Exists(lod0) || !ResourceLoader.Exists(lod1)) continue;
+            string pool = c[1].Contains("wetland") ? "wet" : "big";
+            var l0 = MeshFromScene(ResourceLoader.Load<PackedScene>(lod0));
+            var l1 = MeshFromScene(ResourceLoader.Load<PackedScene>(lod1));
+            var box = l0.GetAabb();
+            // The pack's leaves are a brighter, yellower green than the NoorForm jungle: pulled toward it.
+            foreach (var mesh in new[] { l0, l1 })
+                for (int si = 0; si < mesh.GetSurfaceCount(); si++)
+                    if (mesh.SurfaceGetMaterial(si) is ShaderMaterial sm && sm.Shader == _leafShader) sm.SetShaderParameter("albedo", new Color(.7f, .8f, .66f));
+            var lods = new[] { l0, l1, l1, l1 };
+            _variants.Add(lods);
+            float trunk = MeasureTrunk(l0, .4f, 1.8f, .85f), foot = MeasureTrunk(l0, .02f, .45f, .7f);
+            _trunkRadius.Add(trunk); _footRadius.Add(foot);
+            _kinds.Add(new Kind(lods, trunk, foot, box.Size.Y, MathF.Max(box.Size.X, box.Size.Z) * .3f, pool, $"{c[2]} {c[4]}"));
+        }
+        GD.Print($"[trees] tree pack: {_kinds.Count(k => k.Pool == "big")} big, {_kinds.Count(k => k.Pool == "wet")} waterside");
+        if (_kinds.Any(k => k.Pool != "noor")) CallDeferred(MethodName.StartBake);
+    }
+
+    private void StartBake() => _ = BakeCards();
+
+    /// <summary>The far detail level for the pack's trees: the model drawn from the side into a texture (an
+    /// orthographic camera in a private little world, lit from the front), on two crossed cards.</summary>
+    private async System.Threading.Tasks.Task BakeCards()
+    {
+        var vp = new SubViewport { Size = new Vector2I(256, 384), TransparentBg = true, OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+        AddChild(vp);
+        var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.ClearColor, BackgroundColor = new Color(0, 0, 0, 0), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(.42f, .46f, .4f), AmbientLightEnergy = .8f };
+        vp.AddChild(new WorldEnvironment { Environment = env });
+        vp.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-35, 20, 0), LightEnergy = .75f });
+        var cam = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Near = .1f, Far = 400 };
+        vp.AddChild(cam);
+        var holder = new MeshInstance3D();
+        vp.AddChild(holder);
+        int baked = 0;
+        for (int v = 0; v < _kinds.Count; v++)
+        {
+            var k = _kinds[v];
+            if (k.Pool == "noor") continue;
+            var box = k.Lods[1].GetAabb();
+            float w = MathF.Max(box.Size.X, box.Size.Z), h = box.Size.Y;
+            holder.Mesh = k.Lods[1];
+            async System.Threading.Tasks.Task<StandardMaterial3D> Render(Vector2I size)
+            {
+                vp.Size = size;
+                vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                var img = vp.GetTexture().GetImage();
+                img.GenerateMipmaps();
+                var m = new StandardMaterial3D
+                {
+                    AlbedoTexture = ImageTexture.CreateFromImage(img), Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor, AlphaScissorThreshold = .4f,
+                    CullMode = BaseMaterial3D.CullModeEnum.Disabled, VertexColorUseAsAlbedo = true, Roughness = 1,
+                    TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
+                };
+                WetMaterials.Add((m, m.Roughness, m.AlbedoColor));
+                return m;
+            }
+            // From the side...
+            cam.Size = MathF.Max(h, w * 1.5f) * 1.02f;   // (keeps 2:3; Size is the vertical extent)
+            cam.Rotation = Vector3.Zero;
+            cam.Position = new Vector3(box.GetCenter().X, box.Position.Y + cam.Size / 2, box.GetCenter().Z + 200);
+            var mat = await Render(new Vector2I(256, 384));
+            // ...and from above (seen from a hill or a helicopter, crossed cards alone are thin lines).
+            cam.Size = w * 1.02f;
+            cam.RotationDegrees = new Vector3(-90, 0, 0);
+            cam.Position = new Vector3(box.GetCenter().X, box.End.Y + 100, box.GetCenter().Z);
+            var topMat = await Render(new Vector2I(256, 256));
+            // Two crossed cards, as wide as the camera saw.
+            float half = cam.Size / 1.5f / 2, top = cam.Size, y0 = box.Position.Y, cx = box.GetCenter().X, cz = box.GetCenter().Z;
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+            foreach (var (ax, az) in new[] { (1f, 0f), (0f, 1f) })
+            {
+                Vector3 P(float s2, float y) => new(cx + ax * s2 * half, y0 + y, cz + az * s2 * half);
+                var n = new Vector3(-az, 0, ax);
+                void V(float s2, float y, float u, float vv) { st.SetNormal(n); st.SetColor(Colors.White); st.SetUV(new Vector2(u, vv)); st.AddVertex(P(s2, y)); }
+                V(-1, 0, 0, 1); V(1, 0, 1, 1); V(1, top, 1, 0);
+                V(-1, 0, 0, 1); V(1, top, 1, 0); V(-1, top, 0, 0);
+            }
+            var card = st.Commit();
+            card.SurfaceSetMaterial(0, mat);
+            // The crown seen from above, a flat card two-thirds up.
+            var st2 = new SurfaceTool();
+            st2.Begin(Mesh.PrimitiveType.Triangles);
+            float r2 = cam.Size / 2, yTop = y0 + h * .68f;
+            void T(float a, float b, float u, float vv) { st2.SetNormal(Vector3.Up); st2.SetColor(Colors.White); st2.SetUV(new Vector2(u, vv)); st2.AddVertex(new Vector3(cx + a * r2, yTop, cz + b * r2)); }
+            T(-1, -1, 0, 0); T(1, -1, 1, 0); T(1, 1, 1, 1);
+            T(-1, -1, 0, 0); T(1, 1, 1, 1); T(-1, 1, 0, 1);
+            st2.Commit(card);
+            card.SurfaceSetMaterial(1, topMat);
+            k.Lods[3] = card;
+            baked++;
+        }
+        vp.QueueFree();
+        GD.Print($"[trees] baked far cards for {baked} pack trees");
+        // Cells already drawn at the far level: again, with the cards.
+        foreach (var cell in _cells.Values) if (cell.Lod == LodUntil.Length - 1) SetLod(cell, cell.Lod);
+    }
+
+    /// <summary>Wind for a model that has none (Tom's pack): sway grows with height, branches bend in the crown,
+    /// leaves flutter, a phase per 2 m of crown so it doesn't move as one sheet.</summary>
+    private static void MakeWind(Godot.Collections.Array arrays, bool leaves, float height)
+    {
+        var v = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var uv2 = new Vector2[v.Length];
+        var custom = new float[v.Length * 2];
+        for (int i = 0; i < v.Length; i++)
+        {
+            float y = Math.Clamp(v[i].Y / MathF.Max(1, height), 0, 1);
+            float bend = leaves ? Math.Clamp((y - .3f) / .7f, 0, 1) * .8f : Math.Clamp((y - .45f) / .55f, 0, 1) * .45f;
+            uv2[i] = new Vector2(bend, leaves ? 1 : 0);
+            uint hx = (uint)(int)MathF.Floor(v[i].X / 2), hz = (uint)(int)MathF.Floor(v[i].Z / 2), hy = (uint)(int)MathF.Floor(v[i].Y / 2);
+            uint h = hx * 73856093u ^ hz * 19349663u ^ hy * 83492791u;
+            custom[i * 2] = (h & 0xFFFF) / 65535f;
+            custom[i * 2 + 1] = MathF.Pow(y, 1.5f) * .6f;
+        }
+        arrays[(int)Mesh.ArrayType.TexUV2] = uv2;
+        arrays[(int)Mesh.ArrayType.Custom0] = custom;
+    }
+
     /// <summary>Merge every MeshInstance3D of an imported tree scene into one mesh (one surface per material).</summary>
     private static ArrayMesh MeshFromScene(PackedScene scene)
     {
         var root = scene.Instantiate<Node>();
         var result = new ArrayMesh();
+        float height = 1;
+        foreach (var mi0 in root.FindChildren("*", "MeshInstance3D", true, false)) if (mi0 is MeshInstance3D { Mesh: { } m0 }) height = MathF.Max(height, m0.GetAabb().End.Y);
         void Walk(Node node, Transform3D parent)
         {
             var xf = node is Node3D n3 ? parent * n3.Transform : parent;
@@ -529,6 +688,12 @@ public partial class TreeScatter : Node3D
                     for (int c = 0; c < 4; c++)
                         if ((customFlags & ((long)Mesh.ArrayFormat.FormatCustomMask << ((int)Mesh.ArrayFormat.FormatCustomBase + c * (int)Mesh.ArrayFormat.FormatCustomBits))) == 0)
                             arrays[(int)Mesh.ArrayType.Custom0 + c] = default;
+                    if (arrays[(int)Mesh.ArrayType.TexUV2].VariantType == Variant.Type.Nil || arrays[(int)Mesh.ArrayType.TexUV2].AsVector2Array().Length == 0)
+                    {
+                        bool leafy = mi.GetActiveMaterial(s) is BaseMaterial3D lm && lm.Transparency != BaseMaterial3D.TransparencyEnum.Disabled;
+                        MakeWind(arrays, leafy, height);
+                        customFlags = (long)Mesh.ArrayCustomFormat.RgFloat << (int)Mesh.ArrayFormat.FormatCustomBase;
+                    }
                     if (xf != Transform3D.Identity)
                     {
                         var v = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
