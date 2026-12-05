@@ -83,7 +83,11 @@ public partial class Main : Node3D
 		}
 		_world = BakedWorld.Load(dir);
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels") || a.StartsWith("--packtest") || a.StartsWith("--misttest") || a.StartsWith("--perftest"));
+		// Tom's changes from BadWORLD (content/world/<world>.overrides.json). Not when exporting for BadWORLD:
+		// it must see the world exactly as the code generates it.
+		string badworldExport = Arg("badworld-export", "");
+		if (badworldExport == "") DeadRecon.BadWorld.BadWorldLink.Load(_world.Name);
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels") || a.StartsWith("--packtest") || a.StartsWith("--misttest") || a.StartsWith("--perftest") || a.StartsWith("--badworld-export") || a.StartsWith("--badworldtest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -207,6 +211,15 @@ public partial class Main : Node3D
 		AddChild(_terrain);
 		AddChild(new RiverRibbons { World = _world, Material = _terrain.WaterMaterial });
 		AddChild(_trees);
+		if (badworldExport != "")
+		{
+			DeadRecon.BadWorld.BadWorldExport.Run(this, _world, _towns, _trees, dir, badworldExport, Arg("badworld-region", ""));
+			SetProcess(false);          // the rest of _Ready didn't run: no frame may touch it before Quit
+			SetPhysicsProcess(false);
+			GetTree().Quit();
+			return;
+		}
+		if (DeadRecon.BadWorld.BadWorldLink.Active) AddChild(new DeadRecon.BadWorld.PlacedObjects());
 		AddChild(_cover);
 		_villages = new Villages { World = _world, Towns = _towns, Viewer = _walker };
 		AddChild(_villages);
@@ -406,6 +419,7 @@ public partial class Main : Node3D
 		if (shots != "") _ = TakeShots(shots);
 		string aiTest = Arg("aitest", "");
 		if (aiTest != "") _ = RunAiTest(aiTest);
+		if (Arg("badworldtest", "") is { Length: > 0 } badworldTest) _ = DeadRecon.BadWorld.BadWorldTest.Run(this, _walker, _world, badworldTest);
 		string treeTest = Arg("treetest", "");
 		if (treeTest != "") _ = RunTreeTest(treeTest);
 		string rainTest = Arg("raintest", "");

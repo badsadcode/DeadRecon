@@ -35,3 +35,6 @@ obj/
 # Exported game (tools/build_exe.ps1)
 /build/
 exported_models/
+
+# BadWORLD foundation export (regenerate with Refresh from game)
+/.badworld/

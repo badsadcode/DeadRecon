@@ -90,8 +90,45 @@ public partial class Landmarks : Node3D
                 var side = new Vector3(-along.Z, 0, along.X).Normalized();
                 return road.Points[i] + side * (road.Width / 2 + 4) * (rng.Randf() < .5f ? 1 : -1);
             });
+        ApplyBadWorld(world);
         foreach (var s in Spots) TreeScatter.Clearings.Add((new Vector2(s.At.X, s.At.Z), s.Kind is Kind.Firebase ? 16 : s.Kind is Kind.Plane ? 13 : 9));
         GD.Print($"[landmarks] {Spots.Count} places: {string.Join(", ", Spots.GroupBy(s => s.Kind).Select(g => $"{g.Count()} {g.Key}"))}");
+    }
+
+    /// <summary>
+    /// Tom's changes from BadWORLD (before the clearings are made, so trees make room where a landmark now is):
+    /// delete a landmark, or move/turn it. Its pieces follow the ground at the new place when it's built.
+    /// </summary>
+    private static void ApplyBadWorld(BakedWorld world)
+    {
+        if (!DeadRecon.BadWorld.BadWorldLink.Active) return;
+        for (int k = Spots.Count - 1; k >= 0; k--)
+        {
+            var s = Spots[k];
+            var generated = new Transform3D(new Basis(Vector3.Up, s.Yaw), s.At);
+            var r = DeadRecon.BadWorld.BadWorldLink.Resolve(DeadRecon.BadWorld.BadWorldLink.LandmarkId(s.Id), generated, AssetId(s));
+            if (r.Outcome == global::BadWorld.Bridge.Outcome.Delete) { Spots.RemoveAt(k); continue; }
+            if (r.Outcome != global::BadWorld.Bridge.Outcome.Change) continue;
+            var t = DeadRecon.BadWorld.BadWorldLink.ToGodot(r.Xform);
+            var at = t.Origin with { Y = world.HeightAt(t.Origin.X, t.Origin.Z) };
+            Spots[k] = s with { At = at, Yaw = DeadRecon.BadWorld.BadWorldLink.YawOf(t) };
+        }
+    }
+
+    /// <summary>BadWORLD's asset id for a landmark: each one is built for its own place, so each is its own model.</summary>
+    public static string AssetId(Spot s) => DeadRecon.BadWorld.BadWorldLink.LandmarkId(s.Id);
+
+    /// <summary>For the BadWORLD export: the landmark's pieces, in its own space (origin at <see cref="Spot.At"/>,
+    /// facing its yaw). The caller frees the node.</summary>
+    public Node3D BuildForExport(Spot s)
+    {
+        var built = Build(s);
+        RemoveChild(built);
+        var local = new Transform3D(new Basis(Vector3.Up, s.Yaw), s.At).AffineInverse();
+        var wrapper = new Node3D { Name = $"Landmark_{s.Id}" };
+        built.Transform = local;
+        wrapper.AddChild(built);
+        return wrapper;
     }
 
     private static (string Name, string Line) Describe(Kind kind, Settlements.Site? near, Vector3 p, RandomNumberGenerator rng)

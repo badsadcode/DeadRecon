@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BadWorld.Bridge;
+using DeadRecon.BadWorld;
 using Godot;
 
 namespace DeadRecon.World;
@@ -52,7 +54,7 @@ public partial class TreeScatter : Node3D
     /// <summary>--perftest: tree pools left out (--skippools=bamboo,palm), to see what each costs.</summary>
     private static readonly HashSet<string> SkipPools = new(OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--skippools="))?.Substring(12).Split(',') ?? Array.Empty<string>());
 
-    private sealed record Kind(ArrayMesh[] Lods, float TrunkR, float FootR, float Height, float CrownR, string Pool, string Name);
+    private sealed record Kind(ArrayMesh[] Lods, float TrunkR, float FootR, float Height, float CrownR, string Pool, string Name, string File = "");
     private readonly List<Kind> _kinds = new();
 
     private readonly List<ArrayMesh[]> _variants = new(); // [variant][lod]
@@ -181,7 +183,10 @@ public partial class TreeScatter : Node3D
             _variants.Add(lods);
             _trunkRadius.Add(MeasureTrunk(lods[0], .4f, 1.8f, .85f));
             _footRadius.Add(MeasureTrunk(lods[0], .02f, .45f, .7f));
-            _kinds.Add(new Kind(lods, _trunkRadius[^1], _footRadius[^1], TreeHeight, 3.2f, "noor", $"Jungle tree {v:00}"));
+            // (File: the model BadWORLD draws. LOD2 is light and still looks like the tree.)
+            _kinds.Add(new Kind(lods, _trunkRadius[^1], _footRadius[^1], TreeHeight, 3.2f, "noor", $"Jungle tree {v:00}",
+                $"res://assets/trees/Jungle_tree_{v:00}_LOD{Math.Min(2, lods.Length - 1)}.glb"));
+            BadWorldLink.Trees[BadWorldLink.TreeAsset(_kinds[^1].Name)] = _kinds[^1].File;
         }
         LoadPack();
         Foliage.TrunkHit += OnTrunkHit;
@@ -297,47 +302,34 @@ public partial class TreeScatter : Node3D
             for (int b = 0; b < per; b++)
             for (int a = 0; a < per; a++)
             {
-                uint ax = (uint)(i * per + a), az = (uint)(j * per + b), s = layer.Salt;
-                if (Unit(Hash(ax, az, s + 1)) > layer.Fill) continue;
-                float x = x0 + (a + Unit(Hash(ax, az, s + 2))) * layer.Spacing;
-                float z = z0 + (b + Unit(Hash(ax, az, s + 3))) * layer.Spacing;
-                if (x < -World.Half || z < -World.Half || x > World.Half || z > World.Half) continue;
-                var (fx, fz) = World.ToSample(x, z);
-                int gx = (int)MathF.Round(fx), gz = (int)MathF.Round(fz);
-                float y = World.Ground(gx, gz);
-                if (y > MaxHeight || InClearing(x, z)) continue;
-                // Waterside trees only along the water (within ~12 m, not in it); everything else keeps 4 m back.
-                if (layer.ByWater ? !World.NearWater(gx, gz, 6) || World.NearWater(gx, gz, 0) : World.NearWater(gx, gz, 2)) continue;
-                var towns = Settlements.Current;
-                if (layer.Where == "village")
-                {
-                    // Palms on the village's open edge: past the houses (radius + 3 m), inside the clearing (1.15 x radius) and a
-                    // little beyond it, where the jungle trees are held back (below). Not on roads or fields.
-                    var site = towns?.SiteAt(x, z, 1.4f);
-                    if (site == null || site.Kind == "outpost") continue;
-                    float rr = new Vector2(x - site.Centre.X, z - site.Centre.Z).Length();
-                    if (rr < site.Radius + 3 || towns!.NearRoad(x, z, 3) || towns.FieldAt(x, z) > .02f) continue;
-                }
-                else if (towns?.KeepClear(x, z, 2.5f) == true) continue;   // roads and villages
-                // The jungle's own trees stand back from the village a little further, so its palms show.
-                if (layer.Pool == "noor" && towns?.SiteAt(x, z, 1.3f) is { Kind: not "outpost" }) continue;
-                // Bamboo only in its groves; the jungle's own trees thin out in a grove's heart.
-                float grove = layer.Where == "grove" || layer.Pool == "noor" ? Grove(x, z, World.NearWater(gx, gz, 15)) : 0;
-                if (layer.Where == "grove" && grove < 0) continue;
-                if (layer.Pool == "noor" && grove > .06f) continue;
-                // Palms round the villages: just outside their houses, out to 1.8 times their radius.
-                if (layer.Where == "village" && Settlements.Current?.SiteAt(x, z, 1.8f) is not { Kind: not "outpost" }) continue;
-                float dx = World.Ground(gx + 1, gz) - World.Ground(gx - 1, gz), dz = World.Ground(gx, gz + 1) - World.Ground(gx, gz - 1);
-                float ny = 1 / MathF.Sqrt(1 + (dx * dx + dz * dz) / (4 * World.Spacing * World.Spacing));
-                if (ny < MaxSlopeNormalY) continue;
-
-                float scale = layer.MinScale + (layer.MaxScale - layer.MinScale) * Unit(Hash(ax, az, s + 4));
-                if (Unit(Hash(ax, az, s + 7)) < layer.GiantChance) scale = 1.7f + .5f * Unit(Hash(ax, az, s + 8)); // emergent giants
-                float yaw = Unit(Hash(ax, az, s + 5)) * MathF.Tau;
-                var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3(scale, scale * (.9f + .25f * Unit(Hash(ax, az, s + 9))), scale));
-                int k2 = (int)(Hash(ax, az, s + 6) % VariantsPerCell);
+                if (!TryCandidate(layer, i, j, a, b, x0, z0, out var cand)) continue;
+                uint ax = cand.Ax, az = cand.Az, s = layer.Salt;
+                float x = cand.X, z = cand.Z, scale = cand.Scale, yaw = cand.Yaw, baseY = cand.BaseY;
+                var basis = cand.Basis;
+                int k2 = cand.Slot;
                 var kind = _kinds[picks[k2]];
-                float baseY = World.HeightAt(x, z);
+                // Tom's changes from BadWORLD: delete, move, turn, rescale, or a different model.
+                if (BadWorldLink.Active)
+                {
+                    var tf = new Transform3D(basis, new Vector3(x, baseY - .3f * scale, z));
+                    var r = BadWorldLink.Resolve(BadWorldLink.TreeId(layer.Name, ax, az), tf, BadWorldLink.TreeAsset(kind.Name));
+                    if (r.Outcome == Outcome.Delete) continue;
+                    if (r.Outcome == Outcome.Change)
+                    {
+                        if (r.Asset != BadWorldLink.TreeAsset(kind.Name))
+                        {
+                            // Another model: this cell's batches can't draw it, so it's spawned as a placed object.
+                            BadWorldLink.AddForeign(BadWorldLink.TreeId(layer.Name, ax, az), r.Asset, r.Xform);
+                            continue;
+                        }
+                        var moved = BadWorldLink.ToGodot(r.Xform);
+                        basis = moved.Basis;
+                        scale = basis.Scale.X;
+                        yaw = BadWorldLink.YawOf(moved);
+                        x = moved.Origin.X; z = moved.Origin.Z;
+                        baseY = moved.Origin.Y + .3f * scale;
+                    }
+                }
                 var key = (ax, az, s);
                 if (FelledTrees.TryGetValue(key, out float cutAt))
                 {
@@ -374,6 +366,97 @@ public partial class TreeScatter : Node3D
         cell.Foliage = DeadRecon.World.Foliage.Add(blockers);
         foreach (var (xf, variant, cut) in stumps) cell.Stumps.Add(Stump(xf, variant, cut));
         return cell;
+    }
+
+    // ================================================================= BadWORLD export
+
+    /// <summary>Tree models for BadWORLD: asset id, name, file, pool, bounds at scale 1.</summary>
+    public IEnumerable<(string Asset, string Name, string File, string Pool, Aabb Bounds)> KindsForExport() =>
+        _kinds.Select(k => (BadWorldLink.TreeAsset(k.Name), k.Name, k.File, k.Pool, k.Lods[0].GetAabb()));
+
+    /// <summary>
+    /// Every tree the game would plant with its base inside the rectangle (x, z), as generated (before Tom's
+    /// changes): the same candidates <see cref="Plant"/> uses, without building anything.
+    /// </summary>
+    public IEnumerable<(string Id, string Layer, string Asset, Transform3D Xform)> TreesIn(Vector2 min, Vector2 max)
+    {
+        int i0 = Math.Max(0, (int)MathF.Floor((min.X + World.Half) / CellSize)), i1 = Math.Min(_cellsPerSide - 1, (int)MathF.Floor((max.X + World.Half) / CellSize));
+        int j0 = Math.Max(0, (int)MathF.Floor((min.Y + World.Half) / CellSize)), j1 = Math.Min(_cellsPerSide - 1, (int)MathF.Floor((max.Y + World.Half) / CellSize));
+        var picks = new int[VariantsPerCell];
+        for (int j = j0; j <= j1; j++)
+        for (int i = i0; i <= i1; i++)
+        {
+            float x0 = i * CellSize - World.Half, z0 = j * CellSize - World.Half;
+            foreach (var layer in Layers)
+            {
+                if (SkipPools.Contains(layer.Pool)) continue;
+                var pool = Enumerable.Range(0, _kinds.Count).Where(v => _kinds[v].Pool == layer.Pool).ToList();
+                if (pool.Count == 0) continue;
+                for (int k = 0; k < VariantsPerCell; k++) picks[k] = pool[(int)(Hash((uint)i, (uint)j, 11u + (uint)k + layer.Salt) % (uint)pool.Count)];
+                int per = (int)(CellSize / layer.Spacing);
+                for (int b = 0; b < per; b++)
+                for (int a = 0; a < per; a++)
+                {
+                    if (!TryCandidate(layer, i, j, a, b, x0, z0, out var c)) continue;
+                    if (c.X < min.X || c.X > max.X || c.Z < min.Y || c.Z > max.Y) continue;
+                    var kind = _kinds[picks[c.Slot]];
+                    yield return (BadWorldLink.TreeId(layer.Name, c.Ax, c.Az), layer.Name, BadWorldLink.TreeAsset(kind.Name),
+                        new Transform3D(c.Basis, new Vector3(c.X, c.BaseY - .3f * c.Scale, c.Z)));
+                }
+            }
+        }
+    }
+
+    /// <summary>One tree candidate of a layer: the sample (a, b) of cell (i, j). False where no tree grows.</summary>
+    /// <remarks>Shared by <see cref="Plant"/> and the BadWORLD export, so both see exactly the same trees.</remarks>
+    private readonly record struct Candidate(uint Ax, uint Az, float X, float Z, float BaseY, float Scale, float Yaw, Basis Basis, int Slot);
+
+    private bool TryCandidate(Layer layer, int i, int j, int a, int b, float x0, float z0, out Candidate cand)
+    {
+        cand = default;
+        int per = (int)(CellSize / layer.Spacing);
+        uint ax = (uint)(i * per + a), az = (uint)(j * per + b), s = layer.Salt;
+        if (Unit(Hash(ax, az, s + 1)) > layer.Fill) return false;
+        float x = x0 + (a + Unit(Hash(ax, az, s + 2))) * layer.Spacing;
+        float z = z0 + (b + Unit(Hash(ax, az, s + 3))) * layer.Spacing;
+        if (x < -World.Half || z < -World.Half || x > World.Half || z > World.Half) return false;
+        var (fx, fz) = World.ToSample(x, z);
+        int gx = (int)MathF.Round(fx), gz = (int)MathF.Round(fz);
+        float y = World.Ground(gx, gz);
+        if (y > MaxHeight || InClearing(x, z)) return false;
+        // Waterside trees only along the water (within ~12 m, not in it); everything else keeps 4 m back.
+        if (layer.ByWater ? !World.NearWater(gx, gz, 6) || World.NearWater(gx, gz, 0) : World.NearWater(gx, gz, 2)) return false;
+        var towns = Settlements.Current;
+        if (layer.Where == "village")
+        {
+            // Palms on the village's open edge: past the houses (radius + 3 m), inside the clearing (1.15 x radius) and a
+            // little beyond it, where the jungle trees are held back (below). Not on roads or fields.
+            var site = towns?.SiteAt(x, z, 1.4f);
+            if (site == null || site.Kind == "outpost") return false;
+            float rr = new Vector2(x - site.Centre.X, z - site.Centre.Z).Length();
+            if (rr < site.Radius + 3 || towns!.NearRoad(x, z, 3) || towns.FieldAt(x, z) > .02f) return false;
+        }
+        else if (towns?.KeepClear(x, z, 2.5f) == true) return false;   // roads and villages
+        // The jungle's own trees stand back from the village a little further, so its palms show.
+        if (layer.Pool == "noor" && towns?.SiteAt(x, z, 1.3f) is { Kind: not "outpost" }) return false;
+        // Bamboo only in its groves; the jungle's own trees thin out in a grove's heart.
+        float grove = layer.Where == "grove" || layer.Pool == "noor" ? Grove(x, z, World.NearWater(gx, gz, 15)) : 0;
+        if (layer.Where == "grove" && grove < 0) return false;
+        if (layer.Pool == "noor" && grove > .06f) return false;
+        // Palms round the villages: just outside their houses, out to 1.8 times their radius.
+        if (layer.Where == "village" && Settlements.Current?.SiteAt(x, z, 1.8f) is not { Kind: not "outpost" }) return false;
+        float dx = World.Ground(gx + 1, gz) - World.Ground(gx - 1, gz), dz = World.Ground(gx, gz + 1) - World.Ground(gx, gz - 1);
+        float ny = 1 / MathF.Sqrt(1 + (dx * dx + dz * dz) / (4 * World.Spacing * World.Spacing));
+        if (ny < MaxSlopeNormalY) return false;
+
+        float scale = layer.MinScale + (layer.MaxScale - layer.MinScale) * Unit(Hash(ax, az, s + 4));
+        if (Unit(Hash(ax, az, s + 7)) < layer.GiantChance) scale = 1.7f + .5f * Unit(Hash(ax, az, s + 8)); // emergent giants
+        float yaw = Unit(Hash(ax, az, s + 5)) * MathF.Tau;
+        var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3(scale, scale * (.9f + .25f * Unit(Hash(ax, az, s + 9))), scale));
+        int k2 = (int)(Hash(ax, az, s + 6) % VariantsPerCell);
+        float baseY = World.HeightAt(x, z);
+        cand = new Candidate(ax, az, x, z, baseY, scale, yaw, basis, k2);
+        return true;
     }
 
     // ================================================================= bullets vs trees
@@ -606,7 +689,8 @@ public partial class TreeScatter : Node3D
             if (pool == "bamboo") foot = -1;   // walk through a clump (Tom: "they're like a wall")
             trunk = MathF.Min(trunk, 1.1f); foot = MathF.Min(foot, 1.3f);
             _trunkRadius.Add(trunk); _footRadius.Add(foot);
-            _kinds.Add(new Kind(lods, trunk, foot, box.Size.Y, MathF.Max(box.Size.X, box.Size.Z) * .3f, pool, $"{c[2]} {c[4]}"));
+            _kinds.Add(new Kind(lods, trunk, foot, box.Size.Y, MathF.Max(box.Size.X, box.Size.Z) * .3f, pool, $"{c[2]} {c[4]}", lod1));
+            BadWorldLink.Trees[BadWorldLink.TreeAsset(_kinds[^1].Name)] = lod1;
             if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--treesizes"))) GD.Print($"[treesize] {c[2]} {c[4]} ({pool}): trunk {trunk:0.00} m, foot {foot:0.00} m, height {box.Size.Y:0.0}, crown {MathF.Max(box.Size.X, box.Size.Z) * .3f:0.0}, tris {l0.GetFaces().Length / 3}");
         }
         GD.Print($"[trees] tree pack: {string.Join(", ", _kinds.Where(k => k.Pool != "noor").GroupBy(k => k.Pool).Select(g => $"{g.Count()} {g.Key}"))}");
