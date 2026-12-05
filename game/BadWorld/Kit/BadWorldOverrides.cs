@@ -1,4 +1,5 @@
 // BadWORLD Godot kit (see BadWorldGodot.cs).
+#nullable enable   // games may compile this with nullable references off
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;

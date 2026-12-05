@@ -1,3 +1,4 @@
+#nullable enable   // games may compile this with nullable references off
 using System;
 using System.Collections.Generic;
 using System.Globalization;

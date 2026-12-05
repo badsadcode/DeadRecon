@@ -1,12 +1,10 @@
 {
   "format": "badworld.game/1",
+  "extends": "D:/Sage/BadWORLD/integrations/godot/godot.badworld-game.json",
   "game": "deadrecon",
   "name": "Dead Recon",
   "world": "jungle",
   "gameRoot": ".",
-  "foundation": ".badworld/foundation",
   "overrides": "content/world/jungle.overrides.json",
-  "godot": "D:/GODOT472/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe",
-  "exportCommand": "dotnet build -v q -nologo && {godot} --headless --path . -- --badworld-export={out} --badworld-region=-662,282,838,1782",
-  "tolerance": 0.5
+  "exportArgs": "--badworld-region=-662,282,838,1782"
 }

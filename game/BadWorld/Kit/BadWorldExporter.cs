@@ -1,4 +1,5 @@
 // BadWORLD Godot kit (see BadWorldGodot.cs).
+#nullable enable   // games may compile this with nullable references off
 using System;
 using System.Globalization;
 using System.IO;
@@ -135,14 +136,13 @@ public sealed class BadWorldExporter
     /// An asset built in code: <paramref name="node"/> (in its own space, origin at the pivot) is written to a GLB
     /// in the foundation. Collision bodies are left out. The node is freed.
     /// </summary>
-    public void NodeAsset(string id, string name, string category, Node3D node, bool placeable = true, Node? parent = null)
+    public void NodeAsset(string id, string name, string category, Node3D node, bool placeable = true)
     {
         string file = $"meshes/{BadWorldGodot.Slug(id.Replace(':', '_').Replace('/', '_'))}.glb";
-        bool inTree = node.IsInsideTree();
-        if (!inTree) (parent ?? (Engine.GetMainLoop() as SceneTree)!.Root).AddChild(node);
+        // glTF export works on nodes outside the scene tree (adding one during _Ready fails anyway).
         var box = BadWorldGodot.MeshBounds(node);
         bool ok = WriteGlb(node, System.IO.Path.Combine(Writer.StagingFolder, file));
-        node.QueueFree();
+        if (node.IsInsideTree()) node.QueueFree(); else node.Free();
         Writer.AddAsset(new AssetDef
         {
             Id = id, Name = name, Category = category, File = ok ? file : null, Placeable = placeable,
@@ -185,6 +185,22 @@ public sealed class BadWorldExporter
     {
         if (!InRegion(xform.Origin.X, xform.Origin.Z)) return false;
         Writer.Add(layer, new Placement { Id = id, Asset = asset, Xform = BadWorldGodot.ToXform(xform), Name = name, Tags = tags.Length > 0 ? tags.ToList() : null });
+        _objects++;
+        return true;
+    }
+
+    /// <summary>
+    /// Like <see cref="Add"/>, for objects the game can't fully change: <paramref name="locks"/> lists the edits
+    /// BadWORLD must not offer (<see cref="Placement.LockMove"/>, <see cref="Placement.LockDelete"/>, <see cref="Placement.LockReplace"/>).
+    /// </summary>
+    public bool AddLocked(string layer, string id, string asset, Transform3D xform, string? name, string[] locks, params string[] tags)
+    {
+        if (!InRegion(xform.Origin.X, xform.Origin.Z)) return false;
+        Writer.Add(layer, new Placement
+        {
+            Id = id, Asset = asset, Xform = BadWorldGodot.ToXform(xform), Name = name,
+            Tags = tags.Length > 0 ? tags.ToList() : null, Locks = locks.Length > 0 ? locks.ToList() : null,
+        });
         _objects++;
         return true;
     }

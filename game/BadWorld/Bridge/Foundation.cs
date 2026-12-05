@@ -1,3 +1,4 @@
+#nullable enable   // games may compile this with nullable references off
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -160,6 +161,11 @@ public sealed class Placement
     [JsonPropertyName("s")] public Vector3 Scale { get; set; } = Vector3.One;
     [JsonPropertyName("name")] public string? Name { get; set; }
     [JsonPropertyName("tags")] public List<string>? Tags { get; set; }
+    /// <summary>
+    /// What the game can't apply to this object: <c>move</c>, <c>delete</c>, <c>replace</c> (e.g. a town other
+    /// systems refer to can be moved but not deleted). BadWORLD doesn't offer those edits.
+    /// </summary>
+    [JsonPropertyName("locks")] public List<string>? Locks { get; set; }
 
     [JsonIgnore]
     public Xform Xform
@@ -167,6 +173,8 @@ public sealed class Placement
         get => new(Position, Rotation, Scale);
         set { Position = value.Position; Rotation = value.Rotation; Scale = value.Scale; }
     }
+
+    public const string LockMove = "move", LockDelete = "delete", LockReplace = "replace";
 }
 
 public sealed class SplineSet

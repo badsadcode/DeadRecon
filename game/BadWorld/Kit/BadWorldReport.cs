@@ -1,4 +1,5 @@
 // BadWORLD Godot kit (see BadWorldGodot.cs).
+#nullable enable   // games may compile this with nullable references off
 using System.Linq;
 using BadWorld.Bridge;
 using Godot;

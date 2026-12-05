@@ -1,5 +1,6 @@
 // BadWORLD Godot kit: copied into games by integrations/godot/install.ps1. Don't edit the copy in a game; change it
 // in the BadWORLD repo and install again. Godot 4.x, C#. Depends on Godot and BadWorld.Bridge only.
+#nullable enable   // games may compile this with nullable references off
 using System;
 using System.Collections.Generic;
 using System.Linq;
