@@ -3,9 +3,9 @@
 Lets Tom see and edit DeadRecon's generated world in [BadWORLD](https://github.com/badsadcode/BadWORLD) and hands
 his changes back to the game. How it works: BadWORLD's `docs/GAME_ROUNDTRIP.md`.
 
-- `Bridge/`: a **copy** of `BadWorld.Bridge` from the BadWORLD repo (formats + `OverrideSet`). Don't edit it here;
-  change it in BadWORLD and copy it again.
-- `BadWorldLink.cs`: stable ids, loading `content/world/<world>.overrides.json`, Godot conversions, placed objects.
+- `Bridge/` and `Kit/`: **copies** of BadWORLD's `BadWorld.Bridge` and its Godot kit (generic: overrides,
+  placed objects, export helpers). Don't edit them here; update with BadWORLD's `integrations/godot/install.ps1`.
+- `BadWorldLink.cs`: DeadRecon's ids and which models it can place.
 - `BadWorldExport.cs`: `--badworld-export=<dir> [--badworld-region=x0,z0,x1,z1]` writes the foundation.
 - `BadWorldTest.cs`: `--badworldtest=x,z` stands there and prints which changes were applied.
 
