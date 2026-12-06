@@ -271,7 +271,7 @@ public partial class Villages : Node3D
                 houses.Add((index, ground, yaw, model));
             }
         RemoveChild(b.Root);
-        origin = site.Centre with { Y = World.HeightAt(site.Centre.X, site.Centre.Z) };
+        origin = site.Centre with { Y = GroundY(site.Centre.X, site.Centre.Z) };
         b.Root.Position = -origin;   // pieces are built in world space under a root at the origin
         var wrapper = new Node3D { Name = $"Village_{site.Index}" };
         wrapper.AddChild(b.Root);
@@ -321,7 +321,7 @@ public partial class Villages : Node3D
     private void Settlement(Kit kit, Built b, Settlements.Site site, RandomNumberGenerator rng)
     {
         var c = site.Centre;
-        c.Y = World.HeightAt(c.X, c.Z);
+        c.Y = GroundY(c.X, c.Z);
         int houses = site.Kind switch { "town" => rng.RandiRange(32, 42), "village" => rng.RandiRange(11, 17), _ => rng.RandiRange(3, 6) };
         var taken = new List<(Vector2 At, float R)> { (new Vector2(c.X, c.Z), site.Kind == "hamlet" ? 5 : 8) };
 
@@ -428,8 +428,12 @@ public partial class Villages : Node3D
                     BadWorldLink.AddForeign(houseId, res.Asset, res.Xform);   // swapped for a prop: spawned as one
                 else if (res.Outcome == Outcome.Change)
                 {
+                    // Tom's transform wins, height included: the house is built at his height (raised, lowered, or on
+                    // the ground if that's where he left it), heading from his rotation (houses can't tilt).
                     var t = BadWorldGodot.ToGodot(res.Xform);
+                    _lift = t.Origin.Y - World.HeightAt(t.Origin.X, t.Origin.Z);
                     var (hl, lit) = House(kit, t.Origin, BadWorldGodot.YawOf(t), new RandomNumberGenerator { Seed = seed, State = state }, allowed);
+                    _lift = 0;
                     if (lit) Lamp(hl!.Value);
                 }
             }
@@ -437,7 +441,15 @@ public partial class Villages : Node3D
         }
     }
 
-    private Vector3 Ground(Vector3 p) => new(p.X, World.HeightAt(p.X, p.Z), p.Z);
+    private Vector3 Ground(Vector3 p) => new(p.X, GroundY(p.X, p.Z), p.Z);
+
+    /// <summary>
+    /// Ground height as this builder sees it: the world's, plus <see cref="_lift"/> while a house Tom raised or lowered
+    /// in BadWORLD is being built. The whole house (floor, stilts, stairs, ladders, the door villagers walk to) is then
+    /// built as if the ground under it were at his height. 0 for everything else.
+    /// </summary>
+    private float GroundY(float x, float z) => World.HeightAt(x, z) + _lift;
+    private float _lift;
 
     /// <summary>What's left of a burnt house: black stumps, a fallen beam or two, a heap of ash and roof.</summary>
     /// <summary>Where the last ruin was built (tests look at it).</summary>
@@ -502,10 +514,10 @@ public partial class Villages : Node3D
         var basis = new Basis(Vector3.Up, yaw);
         float top = float.MinValue;
         foreach (var (lx, lz) in new[] { (-w / 2, -d / 2), (w / 2, -d / 2), (-w / 2, d / 2 + ver), (w / 2, d / 2 + ver), (0f, 0f) })
-            top = Math.Max(top, World.HeightAt((at + basis * new Vector3(lx, 0, lz)).X, (at + basis * new Vector3(lx, 0, lz)).Z));
+            top = Math.Max(top, GroundY((at + basis * new Vector3(lx, 0, lz)).X, (at + basis * new Vector3(lx, 0, lz)).Z));
         float floorY = top + stilt;
         var H = new Transform3D(basis, new Vector3(at.X, floorY, at.Z));
-        float G(float lx, float lz) { var q = H * new Vector3(lx, 0, lz); return World.HeightAt(q.X, q.Z) - floorY; }
+        float G(float lx, float lz) { var q = H * new Vector3(lx, 0, lz); return GroundY(q.X, q.Z) - floorY; }
         Transform3D L(Vector3 p, Basis? rot = null) => H * new Transform3D(rot ?? Basis.Identity, p);
         float depth = d + ver, zc = ver / 2, front = d / 2 + ver;
 
@@ -592,7 +604,7 @@ public partial class Villages : Node3D
         foreach (var (lx, lz) in new[] { (-w / 2, -d / 2), (w / 2, -d / 2), (-w / 2, d / 2), (w / 2, d / 2) })
         {
             var q = at + basis * new Vector3(lx, 0, lz);
-            float h = World.HeightAt(q.X, q.Z);
+            float h = GroundY(q.X, q.Z);
             lo = Math.Min(lo, h); hi = Math.Max(hi, h);
         }
         float baseY = lo - .3f, wh = hi - baseY + 2.05f, t = .1f;
@@ -808,7 +820,7 @@ public partial class Villages : Node3D
                 for (float v = -f.D / 2 + 1; v < f.D / 2; v += 2)
                 {
                     var p = c + basis * new Vector3(u, 0, v);
-                    plants.Add(new Foliage.Plant(p.X, p.Z, World.HeightAt(p.X, p.Z), 0, 0, .05f, f.Stage == "ripe" ? 1.0f : .85f, 1.2f, 1.0f));
+                    plants.Add(new Foliage.Plant(p.X, p.Z, GroundY(p.X, p.Z), 0, 0, .05f, f.Stage == "ripe" ? 1.0f : .85f, 1.2f, 1.0f));
                 }
             b.Plants.Add(Foliage.Add(plants));
         }
@@ -823,7 +835,7 @@ public partial class Villages : Node3D
             for (float v = -f.D / 2 + inset; v <= f.D / 2 - inset; v += dv)
             {
                 var p = c + basis * new Vector3(u + rng.RandfRange(-.06f, .06f), 0, v + rng.RandfRange(-.05f, .05f));
-                float y = onFloor ? f.Level : World.HeightAt(p.X, p.Z) - .03f;
+                float y = onFloor ? f.Level : GroundY(p.X, p.Z) - .03f;
                 float yaw = rng.Randf() * MathF.Tau, s = scale * rng.RandfRange(.82f, 1.15f), cs = MathF.Cos(yaw) * s, sn = MathF.Sin(yaw) * s;
                 // Rows of the 3x4 transform (rotation about Y, uniform scale), then the instance colour.
                 buf.AddRange(new[] { cs, 0, sn, p.X, 0, s, 0, y, -sn, 0, cs, p.Z });
@@ -918,7 +930,7 @@ public partial class Villages : Node3D
             if (Sandbags.Available)
             {
                 // Tom's sandbag runs, two high (they add their own collision below with the wall's box).
-                Sandbags.Run(b.Root, mid - dir * 2.2f, mid + dir * 2.2f, 2, World.HeightAt, (ulong)(site.Index * 31 + (s > 0 ? 1 : 2)));
+                Sandbags.Run(b.Root, mid - dir * 2.2f, mid + dir * 2.2f, 2, GroundY, (ulong)(site.Index * 31 + (s > 0 ? 1 : 2)));
                 k.Shape(new BoxShape3D { Size = new Vector3(.4f, Sandbags.RowHeight * 2, 4.4f) }, new Transform3D(along, Ground(mid) + new Vector3(0, Sandbags.RowHeight, 0)));
                 continue;
             }
@@ -952,13 +964,13 @@ public partial class Villages : Node3D
     {
         var basis = new Basis(Vector3.Up, yaw);
         float deck = 4.6f, s = 1.2f;
-        float top = World.HeightAt(at.X, at.Z) + deck;
+        float top = GroundY(at.X, at.Z) + deck;
         var H = new Transform3D(basis, new Vector3(at.X, top, at.Z));
         Transform3D L(Vector3 p, Basis? rot = null) => H * new Transform3D(rot ?? Basis.Identity, p);
         foreach (float x in new[] { -s, s }) foreach (float z in new[] { -s, s })
         {
             var q = H * new Vector3(x, 0, z);
-            float g = World.HeightAt(q.X, q.Z) - top - .3f;
+            float g = GroundY(q.X, q.Z) - top - .3f;
             k.Box(_wood, new Vector3(.18f, 2.4f - g, .18f), L(new Vector3(x, (g + 2.4f) / 2, z)));
         }
         k.Box(_wood, new Vector3(s * 2 + .3f, .12f, s * 2 + .3f), L(new Vector3(0, -.06f, 0)));
@@ -969,7 +981,7 @@ public partial class Villages : Node3D
         var roof = new PrismMesh { Size = new Vector3(s * 2 + 1, .7f, s * 2 + 1) };
         k.Add(_tin, roof, L(new Vector3(0, 2.75f, 0)));
         // Ladder: climbable (Ladders), on the tower's +Z side.
-        Ladders.Add(H * new Vector3(0, -deck, s + .25f) with { Y = World.HeightAt((H * new Vector3(0, 0, s + .25f)).X, (H * new Vector3(0, 0, s + .25f)).Z) },
+        Ladders.Add(H * new Vector3(0, -deck, s + .25f) with { Y = GroundY((H * new Vector3(0, 0, s + .25f)).X, (H * new Vector3(0, 0, s + .25f)).Z) },
                     H * new Vector3(0, .05f, s + .25f), basis * Vector3.Back, _ladderOwner!);
         for (int i = 0; i < 14; i++)
             k.Box(_wood, new Vector3(.5f, .04f, .04f), L(new Vector3(0, -deck + .35f * i + .3f, s + .25f)), solid: false);

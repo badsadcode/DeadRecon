@@ -37,4 +37,10 @@ Villages themselves (plaza, well, stalls, fields) are view-only: their layout co
 Not when exporting (the export shows the world as generated).
 
 The EXE packs `content/world/*.overrides.json` and `*.heights.bin` (export_presets include_filter).
+**Tom's transform wins, height included** (BadWORLD's GAME_INTEGRATION step 4): a house or landmark he changed is
+built as if the ground under it were at his height (`Villages._lift`, `Spot.Lift`): raised into the air, sunk, or
+on the ground where he left it. Untouched ones stand on the ground. Changed guard and villager markers spawn at his
+height (never below the ground). Locks are only for what the game can't do: `tilt` (houses and landmarks keep a
+heading), `scale` (built at their own size; markers have none); villages are view-only.
+
 Not yet: roads.

@@ -62,9 +62,10 @@ public static class BadWorldExport
             var node = builder.BuildForExport(s);
             builder.AddChild(node);
             export.NodeAsset(Landmarks.AssetId(s), s.Name, "landmarks", node, placeable: false);
-            // Landmarks keep only a heading (Spot.Yaw) and follow the ground: they can't be tilted.
+            // Landmarks keep only a heading (Spot.Yaw): they can't be tilted. They're built at their own size: no
+            // scaling. Height is Tom's (Spot.Lift: built that far above the ground).
             export.AddLocked("landmarks", BadWorldLink.LandmarkId(s.Id), Landmarks.AssetId(s),
-                BadWorldGodot.Placed(s.At, s.Yaw), s.Name, [Placement.LockTilt, Placement.LockHeight], s.Kind.ToString().ToLowerInvariant());
+                BadWorldGodot.Placed(s.At, s.Yaw), s.Name, [Placement.LockTilt, Placement.LockScale], s.Kind.ToString().ToLowerInvariant());
         }
         builder.QueueFree();
 
@@ -74,7 +75,7 @@ public static class BadWorldExport
         export.Writer.NameLayer("villages", "Villages");
         var villages = new Villages { World = world, Towns = towns, Viewer = new Node3D() };
         main.AddChild(villages);
-        string[] all = [Placement.LockMove, Placement.LockDelete, Placement.LockReplace];
+        string[] all = [Placement.LockMove, Placement.LockDelete, Placement.LockReplace, Placement.LockTilt, Placement.LockScale];
         export.Writer.NameLayer("houses", "Houses");
         foreach (var site in towns.Sites.Where(s => export.InRegion(s.Centre.X, s.Centre.Z)))
         {
@@ -90,8 +91,9 @@ public static class BadWorldExport
             {
                 string asset = BadWorldLink.HouseAsset(site.Index, index);
                 export.NodeAsset(asset, $"{site.Name} house {index + 1}", "houses", BadWorldExporter.ForGltf(model), placeable: false);
-                // A house is built from a heading (stilts and stairs stand on the ground): no tilting.
-                export.AddLocked("houses", BadWorldLink.HouseId(site.Index, index), asset, BadWorldGodot.Placed(at, yaw), $"{site.Name} house {index + 1}", [Placement.LockTilt, Placement.LockHeight], site.Kind);
+                // A house is built from a heading: no tilting; and at its own size: no scaling. Height is Tom's
+                // (Villages builds a changed house as if the ground under it were at his height).
+                export.AddLocked("houses", BadWorldLink.HouseId(site.Index, index), asset, BadWorldGodot.Placed(at, yaw), $"{site.Name} house {index + 1}", [Placement.LockTilt, Placement.LockScale], site.Kind);
             }
         }
         villages.QueueFree();
@@ -121,7 +123,8 @@ public static class BadWorldExport
     /// </summary>
     private static void Markers(BadWorldExporter export, Node main, BakedWorld world, Settlements towns)
     {
-        string[] noTilt = [Placement.LockTilt];
+        // Markers are spots: a heading at most (no tilt) and no size (no scale). Height is Tom's when he moves one.
+        string[] noTilt = [Placement.LockTilt, Placement.LockScale];
         export.Writer.NameLayer("villagers", "Villagers");
         export.Writer.NameLayer("guards", "Guard posts");
         export.Writer.NameLayer("patrols", "Patrol routes");

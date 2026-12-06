@@ -18,7 +18,9 @@ public partial class Landmarks : Node3D
 {
     public enum Kind { Shrine, Plane, Wreck, Smugglers, Firebase, Hunters }
 
-    public sealed record Spot(string Id, Kind Kind, string Name, string Line, Vector3 At, float Yaw, int Near);
+    /// <summary>A landmark. <paramref name="Lift"/>: metres above (or below) the ground Tom put it in BadWORLD; it's
+    /// built as if the ground under it were that much higher (0 for every landmark he hasn't moved).</summary>
+    public sealed record Spot(string Id, Kind Kind, string Name, string Line, Vector3 At, float Yaw, int Near, float Lift = 0);
 
     public static Landmarks? Current { get; private set; }
     public static readonly List<Spot> Spots = new();
@@ -97,7 +99,7 @@ public partial class Landmarks : Node3D
 
     /// <summary>
     /// Tom's changes from BadWORLD (before the clearings are made, so trees make room where a landmark now is):
-    /// delete a landmark, or move/turn it. Its pieces follow the ground at the new place when it's built.
+    /// delete a landmark, or move/turn it. Tom's height wins: it's built that far above (or below) the ground there.
     /// </summary>
     private static void ApplyBadWorld(BakedWorld world)
     {
@@ -110,8 +112,8 @@ public partial class Landmarks : Node3D
             if (r.Outcome == global::BadWorld.Bridge.Outcome.Delete) { Spots.RemoveAt(k); continue; }
             if (r.Outcome != global::BadWorld.Bridge.Outcome.Change) continue;
             var t = DeadRecon.BadWorld.BadWorldLink.ToGodot(r.Xform);
-            var at = t.Origin with { Y = world.HeightAt(t.Origin.X, t.Origin.Z) };
-            Spots[k] = s with { At = at, Yaw = DeadRecon.BadWorld.BadWorldLink.YawOf(t) };
+            float ground = world.HeightAt(t.Origin.X, t.Origin.Z);
+            Spots[k] = s with { At = t.Origin with { Y = ground }, Yaw = DeadRecon.BadWorld.BadWorldLink.YawOf(t), Lift = t.Origin.Y - ground };
         }
     }
 
@@ -226,6 +228,7 @@ public partial class Landmarks : Node3D
         {
             var at = centre + new Vector3(MathF.Cos(k * 2.2f + s.Yaw), 0, MathF.Sin(k * 2.2f + s.Yaw)) * (3 + k);
             at.Y = World.HeightAt(at.X, at.Z) + .2f;
+            if (post.Outcome == global::BadWorld.Bridge.Outcome.Change) at.Y = MathF.Max(at.Y, centre.Y + .2f);   // (Tom's height wins)
             men.Add(Spawn(at, g => { g.PatrolMin = MathF.Min(2, wander * .3f); g.PatrolMax = MathF.Max(wander, g.PatrolMin + 1); }));
         }
         GD.Print($"[landmarks] {n} soldiers resting at {s.Name}");
@@ -240,7 +243,8 @@ public partial class Landmarks : Node3D
         root.AddChild(body);
         var basis = new Basis(Vector3.Up, s.Yaw);
         var rng = new RandomNumberGenerator { Seed = (ulong)Region.StableHash(s.Id) };
-        Vector3 G(float x, float z, float up = 0) { var q = s.At + basis * new Vector3(x, 0, z); return q with { Y = World.HeightAt(q.X, q.Z) + up }; }
+        float GroundY(float x, float z) => World.HeightAt(x, z) + s.Lift;   // (lifted where Tom raised it)
+        Vector3 G(float x, float z, float up = 0) { var q = s.At + basis * new Vector3(x, 0, z); return q with { Y = GroundY(q.X, q.Z) + up }; }
         void Piece(Mesh mesh, Material mat, Vector3 at, Basis rot, Vector3? solid = null)
         {
             var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat };
@@ -303,7 +307,7 @@ public partial class Landmarks : Node3D
                     {
                         if (i is 2 or 6 or 7) continue;   // gaps: it was hit
                         float a0 = i / 10f * MathF.Tau, a1 = (i + 1) / 10f * MathF.Tau;
-                        Sandbags.Run(root, G(MathF.Cos(a0) * 12, MathF.Sin(a0) * 12), G(MathF.Cos(a1) * 12, MathF.Sin(a1) * 12), i % 3 == 0 ? 1 : 2, World.HeightAt, (ulong)(i + 41), body);
+                        Sandbags.Run(root, G(MathF.Cos(a0) * 12, MathF.Sin(a0) * 12), G(MathF.Cos(a1) * 12, MathF.Sin(a1) * 12), i % 3 == 0 ? 1 : 2, GroundY, (ulong)(i + 41), body);
                     }
                 for (int k = 0; k < 4; k++) Box(_wood, new Vector3(.2f, 4.5f, .2f), G(-6 + (k % 2) * 2.2f, -5 + (k / 2) * 2.2f, 2.1f), 0, k == 3 ? .5f : 0);
                 Box(_wood, new Vector3(2.6f, .15f, 2.6f), G(-5, -3.4f, .9f), .2f, .6f);
@@ -369,7 +373,7 @@ public partial class Landmarks : Node3D
                 var boatBasis = new Basis(Vector3.Up, yaw);
                 // A long boat pulled half up the bank, bow toward the water: bottom, two sides, a pointed bow, a bench.
                 var hull = s.At + toWater * Math.Max(2, edge - 2.2f);
-                hull.Y = World.HeightAt(hull.X, hull.Z) + .12f;
+                hull.Y = GroundY(hull.X, hull.Z) + .12f;
                 Vector3 B(float x, float y, float z) => hull + boatBasis * new Vector3(x, y, z);
                 Piece(new BoxMesh { Size = new Vector3(1.1f, .08f, 5.2f) }, _wood, B(0, 0, 0), boatBasis, new Vector3(1.2f, .5f, 6));
                 foreach (float side in new[] { -.58f, .58f }) Piece(new BoxMesh { Size = new Vector3(.07f, .45f, 5.2f) }, _wood, B(side, .22f, 0), boatBasis * new Basis(Vector3.Forward, side * .25f), null);

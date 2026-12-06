@@ -50,9 +50,10 @@ public static class BadWorldTest
                      $"at 1.6 m {Ray(o0 + new Vector3(half, 1.6f, 0), o0 + new Vector3(-half, 1.6f, 0))} (ray {2 * half:0.0} m long)");
         }
 
-        // --badworldshot=<png>: a picture of the nearest object Tom placed by hand, from about 13 m away (to see it stands right).
+        // --badworldshot=<png>: a picture of the nearest object Tom placed by hand or changed, from about 13 m away (to see it stands right).
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--badworldshot="))?.Split('=', 2)[1] is { Length: > 0 } shot
             && BadWorldOverrides.Set.Placed.Where(pl => !BadWorldMarkers.IsMarker(pl.Asset)).Select(pl => BadWorldGodot.ToGodot(pl.Xform).Origin)
+                .Concat(BadWorldOverrides.Set.Overrides.Changes.Where(c => c.Set != null).Select(c => BadWorldGodot.ToGodot(c.Set!.Xform).Origin))   // (or the nearest object he changed)
                 .OrderBy(q => new Vector2(q.X - x, q.Z - z).Length()).Cast<Vector3?>().FirstOrDefault() is { } target)
         {
             var cam = main.GetViewport().GetCamera3D();
@@ -65,6 +66,14 @@ public static class BadWorldTest
             await main.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             main.GetViewport().GetTexture().GetImage().SavePng(shot);
             GD.Print($"[badworldtest] picture of the placed object at {target.X:0.0},{target.Y:0.0},{target.Z:0.0} (ground there {world.HeightAt(target.X, target.Z):0.0}): {shot}");
+            // ...and one from the ground beside it (to see what it stands on, or doesn't).
+            var side = target + new Vector3(far * 1.4f, 0, 0);
+            side.Y = world.HeightAt(side.X, side.Z) + .2f;
+            walker.GlobalPosition = side;
+            if (walker is DeadRecon.Player.Walker w2) { w2.SetFlying(true); var d2 = target + Vector3.Up * 2 - (side + Vector3.Up * 1.6f); w2.Look(Mathf.RadToDeg(MathF.Atan2(-d2.X, -d2.Z)), Mathf.RadToDeg(MathF.Atan2(d2.Y, new Vector2(d2.X, d2.Z).Length()))); }
+            for (int f = 0; f < 60; f++) await main.ToSignal(main.GetTree(), SceneTree.SignalName.ProcessFrame);
+            await main.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            main.GetViewport().GetTexture().GetImage().SavePng(shot.Replace(".png", "_side.png"));
         }
         // Sculpting: the ground here (with Tom's height changes, if any) and how much they add.
         var heights = BadWorldOverrides.HeightsFor(global::BadWorld.Bridge.HeightEdits.GridOf(BadWorldLink.TerrainGrid(world)));
@@ -99,9 +108,11 @@ public static class BadWorldTest
             int gone = without.Count(d => !with.Exists(e => Same(d, e))), added = with.Count(d => !without.Exists(e => Same(d, e)));
             GD.Print($"[badworldtest] village {site.Name}: {without.Count} house doors as generated, {with.Count} with changes; " +
                      $"{without.Count - gone} unchanged, {gone} gone or moved, {added} new (moved)");
+            foreach (var d in with.Where(d => !without.Exists(e => Same(d, e))))
+                GD.Print($"[badworldtest]   changed house door at {d.X:0.0},{d.Y:0.00},{d.Z:0.0}: {d.Y - world.HeightAt(d.X, d.Z):+0.00;-0.00;0.00} m above the ground there");
         }
         foreach (var s in Landmarks.Spots.Where(s => new Vector2(s.At.X - x, s.At.Z - z).Length() < 600))
-            GD.Print($"[badworldtest] landmark {s.Id} at {s.At.X:0.0},{s.At.Y:0.0},{s.At.Z:0.0} yaw {Mathf.RadToDeg(s.Yaw):0}°");
+            GD.Print($"[badworldtest] landmark {s.Id} at {s.At.X:0.0},{s.At.Y:0.0},{s.At.Z:0.0} yaw {Mathf.RadToDeg(s.Yaw):0}°, lifted {s.Lift:+0.00;-0.00;0} m");
         main.GetTree().Quit(conflicts == 0 ? 0 : 1);
     }
 }

@@ -183,10 +183,10 @@ public partial class VillageLife : Node
                 role = ParseRole(m.Text("role"), role);
                 if (role == Villager.Role.Headman && _headmanFace == "") role = Villager.Role.Homebody;
                 var at = m.Transform.Origin;
-                at.Y = World.HeightAt(at.X, at.Z);
+                at.Y = MathF.Max(at.Y, World.HeightAt(at.X, at.Z));   // (Tom's height wins; never below the ground)
                 if (home == null || at.DistanceTo(home.Door) > .3f) home = new Villages.SiteLayout.House(at, at, at, null);
                 var work = m.Points is { Count: > 0 } wp ? wp[0] : plan.WorkAt;
-                work.Y = World.HeightAt(work.X, work.Z);
+                work.Y = MathF.Max(work.Y, World.HeightAt(work.X, work.Z));
                 field = null;
                 if (role == Villager.Role.Farmer)
                 {

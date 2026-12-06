@@ -195,9 +195,10 @@ public partial class Garrison : Node3D
             if (m.Outcome == Outcome.Delete) continue;
             var at = m.Transform.Origin;
             if (role0 == "walk") { yard = true; yardMen = m.Int("men", men0); yardShift = (at - at0) with { Y = 0 }; continue; }
-            // Moved off its tower (or anywhere): he stands on the ground there.
-            string role = role0 == "tower" && new Vector2(at.X - at0.X, at.Z - at0.Z).Length() > 1 ? "post" : role0;
-            if (role != "tower") at.Y = World.HeightAt(at.X, at.Z);
+            // Tom's transform wins, height included (never below the ground). A tower man Tom moved is held at
+            // his new spot like any other post; untouched posts are as generated (towers up top, the rest on the ground).
+            string role = role0 == "tower" && m.Outcome == Outcome.Change && at.DistanceTo(at0) > .5f ? "post" : role0;
+            at.Y = MathF.Max(at.Y, World.HeightAt(at.X, at.Z));
             for (int n = 0; n < m.Int("men", men0); n++)
                 posts.Add((n == 0 ? at : at + new Vector3(MathF.Cos(n * 2.1f), 0, MathF.Sin(n * 2.1f)) * 2.5f, n == 0 && m.Bool("sentry", sentry0), role));
         }

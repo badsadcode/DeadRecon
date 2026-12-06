@@ -369,7 +369,8 @@ public partial class Patrols : Node
         var m = BadWorldMarkers.Resolve(BadWorldLink.CheckpointPostId(g.Site.Index), BadWorldLink.At(c), BadWorldLink.GuardPost.Id,
             BadWorldLink.Props(("men", full), ("sentry", true), ("wander", 14f)));
         if (m.Outcome == Outcome.Delete) return;
-        c = m.Transform.Origin with { Y = World.HeightAt(m.Transform.Origin.X, m.Transform.Origin.Z) };
+        // Tom's height wins (on a roof, a platform): never below the ground. Untouched: on the ground, as generated.
+        c = m.Transform.Origin with { Y = MathF.Max(m.Transform.Origin.Y, World.HeightAt(m.Transform.Origin.X, m.Transform.Origin.Z)) };
         int n = Math.Max(0, g.Alive + m.Int("men", full) - full);   // (the region counts the dead against full strength)
         bool sentry = m.Bool("sentry", true);
         float wander = m.Float("wander", 14);
@@ -384,12 +385,13 @@ public partial class Patrols : Node
     private void Man(Post p)
     {
         var c = p.Marker.Transform.Origin;
-        c.Y = World.HeightAt(c.X, c.Z);
+        c.Y = MathF.Max(c.Y, World.HeightAt(c.X, c.Z));   // (where Tom put it; never below the ground)
         bool sentry = p.Marker.Bool("sentry", true);
         float wander = p.Marker.Float("wander", 10);
         for (int k = 0; k < p.Alive; k++)
         {
             var at = c + new Vector3(MathF.Cos(k * 2.1f), 0, MathF.Sin(k * 2.1f)) * (k == 0 ? 0 : MathF.Min(6, 2 + wander * .3f));
+            at.Y = MathF.Max(at.Y, World.HeightAt(at.X, at.Z));
             p.Guards.Add(Spawn(at, k == 0 && sentry, x => { x.PatrolMin = MathF.Min(4, wander * .4f); x.PatrolMax = MathF.Max(wander, x.PatrolMin + 1); }));
         }
     }
