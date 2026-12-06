@@ -205,6 +205,8 @@ public sealed class Placement
     public const string LockTilt = "tilt";
     /// <summary>The game can't scale this object (it builds it at its own size).</summary>
     public const string LockScale = "scale";
+    /// <summary>The game can scale this object evenly only (one size, not width, height and depth apart).</summary>
+    public const string LockScaleAxes = "scale-axes";
     /// <summary>The game stands this object on the ground wherever it is: its height can't be set (it keeps its
     /// generated height above the ground when moved).</summary>
     public const string LockHeight = "height";

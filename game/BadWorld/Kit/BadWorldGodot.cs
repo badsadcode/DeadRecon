@@ -55,21 +55,34 @@ public static class BadWorldGodot
     }
 
     /// <summary>Bounds of every mesh under a node, in the node's own space.</summary>
+    /// <summary>
+    /// Bounds of every mesh under <paramref name="root"/>, in the root's own space, measured from the vertices: exact
+    /// whatever the node transforms are. (A mesh's own box, turned into the root's space and measured again, grows with
+    /// every turn: a house built at its village heading and turned back measured twice its size.)
+    /// </summary>
     public static Aabb? MeshBounds(Node root)
     {
-        Aabb? box = null;
+        Vector3 lo = new(float.MaxValue, float.MaxValue, float.MaxValue), hi = -lo;
+        bool any = false;
         void Walk(Node n, Transform3D xf)
         {
             if (n is Node3D n3 && n != root) xf *= n3.Transform;
             if (n is MeshInstance3D mi && mi.Mesh is { } m)
-            {
-                var b = xf * m.GetAabb();
-                box = box is { } a ? a.Merge(b) : b;
-            }
+                for (int s = 0; s < m.GetSurfaceCount(); s++)
+                {
+                    var arrays = m.SurfaceGetArrays(s);
+                    if (arrays.Count <= (int)Mesh.ArrayType.Vertex || arrays[(int)Mesh.ArrayType.Vertex].VariantType != Variant.Type.PackedVector3Array) continue;
+                    foreach (var v in arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array())
+                    {
+                        var p = xf * v;
+                        lo = lo.Min(p); hi = hi.Max(p);
+                        any = true;
+                    }
+                }
             foreach (var c in n.GetChildren()) Walk(c, xf);
         }
         Walk(root, Transform3D.Identity);
-        return box;
+        return any ? new Aabb(lo, hi - lo) : null;
     }
 
     /// <summary>Every scene file (.glb, .gltf, .tscn) under a res:// folder, recursively.</summary>

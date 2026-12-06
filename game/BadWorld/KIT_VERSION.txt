@@ -1,1 +1,1 @@
-BadWORLD 74f2e25 (installed 2026-12-06). Don't edit Bridge/ or Kit/ here: change them in BadWORLD and run integrations/godot/install.ps1 again.
+BadWORLD dc085f2 (installed 2026-12-06). Don't edit Bridge/ or Kit/ here: change them in BadWORLD and run integrations/godot/install.ps1 again.
