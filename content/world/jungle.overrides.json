@@ -9,8 +9,50 @@
     "exported": "2026-12-06T12:31:03.5889989+00:00"
   },
   "changes": [],
-  "placed": [],
+  "placed": [
+    {
+      "id": "badworld:placed/296527396f03",
+      "asset": "badworld:import/structure",
+      "p": [
+        -133.8125,
+        367.2653,
+        1354.1429
+      ],
+      "r": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "s": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
   "notes": [],
-  "assets": [],
-  "isEmpty": true
+  "assets": [
+    {
+      "id": "badworld:import/structure",
+      "name": "Structure",
+      "category": "imported",
+      "file": "assets/badworld/structure.glb",
+      "bounds": {
+        "min": [
+          -1.3142,
+          0,
+          -1.1727
+        ],
+        "max": [
+          1.331,
+          2.092,
+          1.1793
+        ]
+      },
+      "placeable": true,
+      "collision": "mesh"
+    }
+  ],
+  "isEmpty": false
 }
