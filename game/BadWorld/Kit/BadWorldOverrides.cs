@@ -131,7 +131,7 @@ public partial class BadWorldPlaced : Node3D
     {
         if (!_spawned.Add(id)) return false;
         Node3D? node;
-        try { node = Make(asset); }
+        try { node = Make(asset) ?? Imported(asset); }
         catch (Exception ex) { GD.PushWarning($"[badworld] {id}: making {asset} failed: {ex.Message}"); return false; }
         if (node is null) { GD.PushWarning($"[badworld] {id}: the game has no model for {asset}; not placed"); return false; }
         node.Name = id.Replace(':', '_').Replace('/', '_');
@@ -144,6 +144,21 @@ public partial class BadWorldPlaced : Node3D
             node.AddChild(body);
         }
         return true;
+    }
+
+    /// <summary>
+    /// A model Tom brought in with BadWORLD (overrides "assets"): its file was copied into the game. Once Godot has
+    /// imported it (the editor was opened) it loads as a scene; before that, straight from the glTF file.
+    /// </summary>
+    public static Node3D? Imported(string asset)
+    {
+        if (BadWorldOverrides.Set.Overrides.Assets.Find(a => a.Id == asset)?.File is not { } file) return null;
+        string res = "res://" + file;
+        if (ResourceLoader.Exists(res)) return ResourceLoader.Load<PackedScene>(res).Instantiate<Node3D>();
+        var doc = new GltfDocument();
+        var state = new GltfState();
+        if (doc.AppendFromFile(ProjectSettings.GlobalizePath(res), state) != Error.Ok) return null;
+        return doc.GenerateScene(state) as Node3D;
     }
 
     private static bool HasBody(Node n) => n is CollisionObject3D || n.GetChildren().Any(HasBody);

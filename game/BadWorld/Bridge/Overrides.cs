@@ -26,6 +26,11 @@ public sealed class Overrides
     public List<ObjectChange> Changes { get; set; } = new();
     public List<PlacedObject> Placed { get; set; } = new();
     public List<Note> Notes { get; set; } = new();
+    /// <summary>
+    /// Models Tom brought into the game from BadWORLD (dragged in from Explorer): BadWORLD copied each file into the
+    /// game; <see cref="AssetDef.File"/> is relative to the game's folder (Godot: <c>res://</c> + file).
+    /// </summary>
+    public List<AssetDef> Assets { get; set; } = new();
 
     public static Overrides Load(string path) => Parse(File.ReadAllText(path), path);
 
@@ -48,6 +53,7 @@ public sealed class Overrides
         Changes.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         Placed.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         Notes.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+        Assets.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         Json.Write(path, this);
     }
 
