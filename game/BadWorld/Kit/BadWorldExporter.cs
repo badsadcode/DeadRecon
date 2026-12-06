@@ -180,6 +180,37 @@ public sealed class BadWorldExporter
         return root;
     }
 
+    /// <summary>
+    /// glTF has no triplanar or world-space texturing: give such materials the average colour of their texture
+    /// instead (a stretched texture looks worse than a flat colour). Also drops nodes glTF can't use for a static
+    /// model: particles, lights, and multimeshes (crops, grass: thousands of instances).
+    /// </summary>
+    public static Node3D ForGltf(Node3D root)
+    {
+        foreach (var n in root.FindChildren("*", "", true, false).ToList())
+            if (n is GpuParticles3D or CpuParticles3D or Light3D or MultiMeshInstance3D) { n.GetParent().RemoveChild(n); n.Free(); }
+        var cache = new System.Collections.Generic.Dictionary<Material, Material>();
+        foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>().Prepend(root as MeshInstance3D).Where(m => m?.Mesh is not null))
+            for (int s = 0; s < mi!.Mesh.GetSurfaceCount(); s++)
+            {
+                if (mi.GetActiveMaterial(s) is not StandardMaterial3D m || !m.Uv1Triplanar) continue;
+                if (!cache.TryGetValue(m, out var flat))
+                {
+                    var c = m.AlbedoColor;
+                    if (m.AlbedoTexture?.GetImage() is { } img && !img.IsEmpty())
+                    {
+                        img = (Image)img.Duplicate();
+                        if (img.IsCompressed()) img.Decompress();
+                        img.Resize(1, 1, Image.Interpolation.Lanczos);
+                        c *= img.GetPixel(0, 0);
+                    }
+                    cache[m] = flat = new StandardMaterial3D { AlbedoColor = c, Roughness = m.Roughness, Metallic = m.Metallic, VertexColorUseAsAlbedo = m.VertexColorUseAsAlbedo };
+                }
+                mi.SetSurfaceOverrideMaterial(s, flat);
+            }
+        return root;
+    }
+
     /// <summary>Add a generated object; skipped if outside <see cref="Region"/>. Ids must be stable and unique.</summary>
     public bool Add(string layer, string id, string asset, Transform3D xform, string? name = null, params string[] tags)
     {

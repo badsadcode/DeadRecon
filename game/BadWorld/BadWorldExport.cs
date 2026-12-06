@@ -65,6 +65,22 @@ public static class BadWorldExport
         }
         builder.QueueFree();
 
+        // Villages and checkpoints: built as in the game, each one model. View-only for now: a village is laid out
+        // by one random sequence (moving or removing a house would reshuffle the rest), and its fields, roads and
+        // tree clearings belong to the settle pass, so they're locked against every edit.
+        export.Writer.NameLayer("villages", "Villages");
+        var villages = new Villages { World = world, Towns = towns, Viewer = new Node3D() };
+        main.AddChild(villages);
+        string[] all = [Placement.LockMove, Placement.LockDelete, Placement.LockReplace];
+        foreach (var site in towns.Sites.Where(s => export.InRegion(s.Centre.X, s.Centre.Z)))
+        {
+            var node = BadWorldExporter.ForGltf(villages.BuildForExport(site, out var origin));
+            string id = BadWorldLink.VillageId(site.Index);
+            export.NodeAsset(id, site.Name, site.Kind == "outpost" ? "checkpoints" : "villages", node, placeable: false);
+            export.AddLocked("villages", id, id, BadWorldGodot.Placed(origin, 0), site.Name, all, site.Kind);
+        }
+        villages.QueueFree();
+
         foreach (var (asset, path) in BadWorldLink.Props())
             export.SceneAsset(asset, Path.GetFileNameWithoutExtension(path).Replace('_', ' '), "props", path);
 

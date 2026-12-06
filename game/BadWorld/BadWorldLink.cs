@@ -23,6 +23,7 @@ public static class BadWorldLink
 
     public static string TreeId(string layer, uint ax, uint az) => $"{Game}:tree/{layer}/{ax}_{az}";
     public static string LandmarkId(string spotId) => $"{Game}:landmark/{spotId}";
+    public static string VillageId(int site) => $"{Game}:village/{site}";
     public static string TreeAsset(string kindName) => $"{Game}:tree/{BadWorldGodot.Slug(kindName)}";
     public static string PropAsset(string path) => $"{Game}:prop/{BadWorldGodot.Slug(Path.GetFileNameWithoutExtension(path))}";
 

@@ -238,6 +238,21 @@ public partial class Villages : Node3D
         return list;
     }
 
+    /// <summary>
+    /// For the BadWORLD export: a settlement (or checkpoint) built as in the game, in its own space (origin at the
+    /// site centre on the ground). The caller frees the node.
+    /// </summary>
+    public Node3D BuildForExport(Settlements.Site site, out Vector3 origin)
+    {
+        var b = Build(site);
+        RemoveChild(b.Root);
+        origin = site.Centre with { Y = World.HeightAt(site.Centre.X, site.Centre.Z) };
+        b.Root.Position = -origin;   // pieces are built in world space under a root at the origin
+        var wrapper = new Node3D { Name = $"Village_{site.Index}" };
+        wrapper.AddChild(b.Root);
+        return wrapper;
+    }
+
     private Built Build(Settlements.Site site)
     {
         var b = new Built { Root = new Node3D { Name = $"Site_{site.Index}" } };
