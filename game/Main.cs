@@ -82,11 +82,12 @@ public partial class Main : Node3D
 			return;
 		}
 		_world = BakedWorld.Load(dir);
-		_towns = Settlements.Load(dir, _world);
 		// Tom's changes from BadWORLD (content/world/<world>.overrides.json). Not when exporting for BadWORLD:
-		// it must see the world exactly as the code generates it.
+		// it must see the world exactly as the code generates it. His sculpting goes into the ground before anything
+		// (settlements, trees, the terrain mesh, collision) reads a height.
 		var badworldExport = global::BadWorld.Godot.BadWorldExporter.FromCommandLine();
-		if (badworldExport == null) DeadRecon.BadWorld.BadWorldLink.Load(_world.Name);
+		if (badworldExport == null) { DeadRecon.BadWorld.BadWorldLink.Load(_world.Name); DeadRecon.BadWorld.BadWorldLink.ApplyHeights(_world); }
+		_towns = Settlements.Load(dir, _world);
 		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels") || a.StartsWith("--packtest") || a.StartsWith("--misttest") || a.StartsWith("--perftest") || a.StartsWith("--badworld-export") || a.StartsWith("--badworldtest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
@@ -305,7 +306,8 @@ public partial class Main : Node3D
 		AddChild(_life);
 		AddChild(new DeadRecon.People.JobBoard { Towns = _towns, Player = _walker, World = _world, Life = _life, SpawnGuard = _life.SpawnGuard });
 		// Checkpoint garrisons and road patrols. Off in scripted tests (they'd wander into them), except their own.
-		if (!testing || Arg("patroltest", "") != "" || Arg("jobtest", "") != "" || Arg("acttest", "") != "")
+		bool badworldTesting = Arg("badworldtest", "") != "";   // (it checks Tom's guard posts and patrols: they must spawn)
+		if (!testing || Arg("patroltest", "") != "" || Arg("jobtest", "") != "" || Arg("acttest", "") != "" || badworldTesting)
 		{
 			_patrols = new DeadRecon.AI.Patrols
 			{
@@ -327,7 +329,7 @@ public partial class Main : Node3D
 		AddChild(new Garrison
 		{
 			World = _world, Viewer = _walker, Terrain = _terrain, Player = _walker,
-			Spawn = testing && Arg("garrisontest", "") == "" ? null : (home, sentry, setup) =>
+			Spawn = testing && Arg("garrisontest", "") == "" && !badworldTesting ? null : (home, sentry, setup) =>
 			{
 				home.Y = _world.HeightAt(home.X, home.Z) + .2f;
 				var g = new Guard { WeaponId = DeadRecon.Gear.WeaponDef.ForGuard(new RandomNumberGenerator { Seed = (ulong)(home.X * 7919 + home.Z * 104729 + 9) }).Id, Target = _walker, Terrain = _terrain, World = _world, Home = home, Sentry = sentry };
@@ -344,7 +346,7 @@ public partial class Main : Node3D
 		AddChild(new Landmarks
 		{
 			World = _world, Towns = _towns, Viewer = _walker,
-			Spawn = testing && Arg("poitest", "") == "" ? null : (home, setup) =>
+			Spawn = testing && Arg("poitest", "") == "" && !badworldTesting ? null : (home, setup) =>
 			{
 				home.Y = _world.HeightAt(home.X, home.Z) + .2f;
 				var g = new Guard { WeaponId = DeadRecon.Gear.WeaponDef.ForGuard(new RandomNumberGenerator { Seed = (ulong)(home.X * 7919 + home.Z * 104729 + 5) }).Id, Target = _walker, Terrain = _terrain, World = _world, Home = home };

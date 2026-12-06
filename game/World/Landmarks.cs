@@ -203,20 +203,30 @@ public partial class Landmarks : Node3D
     }
 
     /// <summary>Sometimes soldiers are resting there (an old firebase, the wreck by the road, the shrine with its view).</summary>
+    /// <summary>Places soldiers may be resting (a BadWORLD guard post each; the export lists them).</summary>
+    public static bool SoldiersRest(Kind k) => k is not (Kind.Hunters or Kind.Smugglers or Kind.Plane);
+
     private List<DeadRecon.AI.Guard> Rest(Spot s)
     {
         var men = new List<DeadRecon.AI.Guard>();
-        if (Spawn == null || s.Kind is Kind.Hunters or Kind.Smugglers or Kind.Plane) return men;
+        if (Spawn == null || !SoldiersRest(s.Kind)) return men;
+        // Their spot is a guard post in BadWORLD: Tom can move it, set how many, or have nobody rest here.
+        var post = global::BadWorld.Godot.BadWorldMarkers.Resolve(DeadRecon.BadWorld.BadWorldLink.LandmarkPostId(s.Id), DeadRecon.BadWorld.BadWorldLink.At(s.At, s.Yaw),
+            DeadRecon.BadWorld.BadWorldLink.GuardPost.Id, DeadRecon.BadWorld.BadWorldLink.Props(("men", 3), ("sentry", false), ("wander", 7f)));
+        if (post.Outcome == global::BadWorld.Bridge.Outcome.Delete) return men;
+        var centre = post.Transform.Origin;
         if (DeadRecon.Missions.Mission.Current is { Setting: "rest" } m && m.Camp.DistanceTo(s.At) < 40) return men;   // (the operation's patrol is there)
         // A new roll each time you come by, steady for the hour.
         var rng = new RandomNumberGenerator { Seed = (ulong)(Region.StableHash(s.Id) * 31 + (uint)Region.Now) };
         if (rng.Randf() > (s.Kind == Kind.Firebase ? .45f : .3f)) return men;
         int n = rng.RandiRange(2, 3);
+        if (post.Outcome == global::BadWorld.Bridge.Outcome.Change) n = post.Int("men", n);
+        float wander = post.Float("wander", 7);
         for (int k = 0; k < n; k++)
         {
-            var at = s.At + new Vector3(MathF.Cos(k * 2.2f + s.Yaw), 0, MathF.Sin(k * 2.2f + s.Yaw)) * (3 + k);
+            var at = centre + new Vector3(MathF.Cos(k * 2.2f + s.Yaw), 0, MathF.Sin(k * 2.2f + s.Yaw)) * (3 + k);
             at.Y = World.HeightAt(at.X, at.Z) + .2f;
-            men.Add(Spawn(at, g => { g.PatrolMin = 2; g.PatrolMax = 7; }));
+            men.Add(Spawn(at, g => { g.PatrolMin = MathF.Min(2, wander * .3f); g.PatrolMax = MathF.Max(wander, g.PatrolMin + 1); }));
         }
         GD.Print($"[landmarks] {n} soldiers resting at {s.Name}");
         return men;

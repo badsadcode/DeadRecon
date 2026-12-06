@@ -7,6 +7,9 @@ using DeadRecon.Missions;
 using DeadRecon.Player;
 using DeadRecon.UI;
 using DeadRecon.World;
+using BadWorld.Bridge;
+using BadWorld.Godot;
+using DeadRecon.BadWorld;
 using Godot;
 
 namespace DeadRecon.People;
@@ -105,33 +108,105 @@ public partial class VillageLife : Node
 
     // ================================================================= who lives here
 
+    /// <summary>One resident as the village's plan has them: role, home, work (field, stall or seat), face.</summary>
+    public sealed record Resident(int Index, Villager.Role Role, Villages.SiteLayout.House? Home, Settlements.Field? Field,
+                                  Vector3 Stall, float StallYaw, Vector3 Seat, int Face)
+    {
+        /// <summary>Where they live (a house door; the village centre if it has no houses).</summary>
+        public Vector3 HomeAt(Villages.SiteLayout layout) => Home?.Door ?? layout.Centre;
+        /// <summary>Where they work: the field, the stall, the seat by the fire.</summary>
+        public Vector3 WorkAt => Role switch { Villager.Role.Farmer when Field != null => Field.Centre, Villager.Role.Vendor => Stall, _ => Seat };
+    }
+
+    /// <summary>
+    /// Who lives in a village: one random sequence per site, the same for the game and the BadWORLD export (each
+    /// resident is a villager marker there). Face is an index into the non-headman faces (-1: the headman's).
+    /// </summary>
+    public static List<Resident> Residents(Settlements.Site site, Villages.SiteLayout layout, List<Settlements.Field> fields, bool headman, int faces, BakedWorld world)
+    {
+        var list = new List<Resident>();
+        var rng = new RandomNumberGenerator { Seed = (ulong)site.Index * 31 + 7 };
+        int count = site.Kind switch { "town" => rng.RandiRange(14, 18), "village" => rng.RandiRange(7, 10), _ => rng.RandiRange(3, 4) };
+        int stalls = layout.Stalls.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var role = i == 0 && headman ? Villager.Role.Headman
+                     : i - 1 < stalls && i > 0 ? Villager.Role.Vendor
+                     : fields.Count > 0 && rng.Randf() < .6f ? Villager.Role.Farmer : Villager.Role.Homebody;
+            float a = i * 2.4f, r = 1.9f + (i % 3) * .7f;
+            var seat = layout.Fire + new Vector3(MathF.Cos(a) * r, 0, MathF.Sin(a) * r);
+            seat.Y = world.HeightAt(seat.X, seat.Z);
+            var home = layout.Houses.Count > 0 ? layout.Houses[i % layout.Houses.Count] : null;
+            var field = role == Villager.Role.Farmer ? fields[rng.RandiRange(0, fields.Count - 1)] : null;
+            int face = role == Villager.Role.Headman ? -1 : rng.RandiRange(0, faces - 1);
+            var (stall, yaw) = role == Villager.Role.Vendor ? layout.Stalls[i - 1] : (Vector3.Zero, 0f);
+            list.Add(new Resident(i, role, home, field, stall, yaw, seat, face));
+        }
+        return list;
+    }
+
+    public static string RoleName(Villager.Role r) => r.ToString().ToLowerInvariant();
+    private static Villager.Role ParseRole(string s, Villager.Role fallback) => Enum.TryParse<Villager.Role>(s, true, out var r) ? r : fallback;
+
     private void Populate(Settlements.Site site, Villages.SiteLayout layout)
     {
         Wildlife.Current?.PopulateVillage(site, layout);
         var folk = new Folk();
         _folk[site.Index] = folk;
-        var rng = new RandomNumberGenerator { Seed = (ulong)site.Index * 31 + 7 };
-        int count = site.Kind switch { "town" => rng.RandiRange(14, 18), "village" => rng.RandiRange(7, 10), _ => rng.RandiRange(3, 4) };
         var fields = Towns.Fields.FindAll(f => f.Site == site.Index);
-        int stalls = layout.Stalls.Count;
-        for (int i = 0; i < count; i++)
+        var people = Residents(site, layout, fields, _headmanFace != "", _faces.Count, World);
+        int count = 0;
+        // Tom's villagers (BadWORLD markers) that belong here: the nearest village to where he put them.
+        var added = BadWorldMarkers.Placed().Where(m => m.Type == BadWorldLink.Villager.Id
+            && Towns.Sites.Where(x => x.Kind != "outpost").OrderBy(x => new Vector2(x.Centre.X - m.Transform.Origin.X, x.Centre.Z - m.Transform.Origin.Z).Length()).FirstOrDefault() == site).ToList();
+        for (int k = 0; k < added.Count; k++)   // (indices from 500: theirs, never a generated villager's)
         {
-            var role = i == 0 && _headmanFace != "" ? Villager.Role.Headman
-                     : i - 1 < stalls && i > 0 ? Villager.Role.Vendor
-                     : fields.Count > 0 && rng.Randf() < .6f ? Villager.Role.Farmer : Villager.Role.Homebody;
-            float a = i * 2.4f, r = 1.9f + (i % 3) * .7f;
-            var seat = layout.Fire + new Vector3(MathF.Cos(a) * r, 0, MathF.Sin(a) * r);
-            seat.Y = World.HeightAt(seat.X, seat.Z);
+            int face = (int)(Region.StableHash(added[k].Id) % (uint)_faces.Count);
+            people.Add(new Resident(500 + k, ParseRole(added[k].Text("role"), Villager.Role.Homebody), null, null, Vector3.Zero, 0, layout.Fire, face));
+        }
+        foreach (var plan in people)
+        {
+            int i = plan.Index;
+            var role = plan.Role;
+            var home = plan.Home;
+            var field = plan.Field;
+            Vector3 stall = plan.Stall, seat = plan.Seat;
+            float stallYaw = plan.StallYaw;
+            // BadWORLD: where they live (the marker) and work (the path's first point), and their role.
+            GodotMarker m;
+            if (i >= 500) m = added[i - 500];
+            else m = BadWorldMarkers.Resolve(BadWorldLink.VillagerId(site.Index, i), BadWorldLink.At(plan.HomeAt(layout)), BadWorldLink.Villager.Id,
+                     BadWorldLink.Props(("role", RoleName(role))), new[] { plan.WorkAt });
+            if (m.Outcome == Outcome.Delete) continue;
+            if (m.Outcome == Outcome.Change || i >= 500)
+            {
+                role = ParseRole(m.Text("role"), role);
+                if (role == Villager.Role.Headman && _headmanFace == "") role = Villager.Role.Homebody;
+                var at = m.Transform.Origin;
+                at.Y = World.HeightAt(at.X, at.Z);
+                if (home == null || at.DistanceTo(home.Door) > .3f) home = new Villages.SiteLayout.House(at, at, at, null);
+                var work = m.Points is { Count: > 0 } wp ? wp[0] : plan.WorkAt;
+                work.Y = World.HeightAt(work.X, work.Z);
+                field = null;
+                if (role == Villager.Role.Farmer)
+                {
+                    field = plan.Field != null && work.DistanceTo(plan.WorkAt) < .3f ? plan.Field
+                          : fields.OrderBy(f => f.Centre.DistanceTo(work)).FirstOrDefault();
+                    if (field == null) role = Villager.Role.Homebody;
+                }
+                if (role == Villager.Role.Vendor) stall = work;
+                else if (role != Villager.Role.Farmer) seat = work;
+            }
+            int face = role == Villager.Role.Headman ? -1 : plan.Face >= 0 ? plan.Face : (int)(Region.StableHash($"{site.Index}/{i}") % (uint)_faces.Count);
             var v = new Villager
             {
                 Job = role, Site = site.Index, Layout = layout, Player = Player, World = World, Seed = site.Index * 1000 + i,
-                Home = layout.Houses.Count > 0 ? layout.Houses[i % layout.Houses.Count] : null,
-                Field = role == Villager.Role.Farmer ? fields[rng.RandiRange(0, fields.Count - 1)] : null,
-                Seat = seat,
-                CharacterScene = role == Villager.Role.Headman ? _headmanFace : _faces[rng.RandiRange(0, _faces.Count - 1)],
+                Home = home, Field = field, Seat = seat,
+                CharacterScene = face < 0 ? _headmanFace : _faces[face],
                 Name = $"Villager_{site.Index}_{i}",
             };
-            if (role == Villager.Role.Vendor) { v.Stall = layout.Stalls[i - 1].At; v.StallYaw = layout.Stalls[i - 1].Yaw; }
+            if (role == Villager.Role.Vendor) { v.Stall = stall; v.StallYaw = stallYaw; }
+            count++;
             AddChild(v);
             v.GlobalPosition = layout.Centre + Vector3.Up;
             v.Plan(snap: true);

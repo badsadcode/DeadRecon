@@ -4,6 +4,9 @@ using System.Linq;
 using DeadRecon.Player;
 using DeadRecon.UI;
 using DeadRecon.World;
+using BadWorld.Bridge;
+using BadWorld.Godot;
+using DeadRecon.BadWorld;
 using Godot;
 
 namespace DeadRecon.AI;
@@ -72,6 +75,38 @@ public partial class Patrols : Node
     private readonly Dictionary<int, Party> _parties = new();
 
     private readonly Dictionary<int, Garrison> _garrisons = new();
+
+    /// <summary>A guard post Tom placed in BadWORLD: men appear when you come near; the dead stay dead this session.</summary>
+    private sealed class Post
+    {
+        public GodotMarker Marker = null!;
+        public int Alive;
+        public readonly List<Guard> Guards = new();
+    }
+    private readonly List<Post> _posts = new();
+
+    /// <summary>The routes patrols take: one per long road (BadWORLD patrol markers: Tom can redraw, drop or add
+    /// them, and set how many men and whether they drive).</summary>
+    private sealed record Route(List<Vector3> Points, int Men, string Vehicle);
+    private readonly List<Route> _routes = new();
+
+    /// <summary>Patrol routes as generated (road index, points one every ~16 m), for the game and the export.</summary>
+    public static IEnumerable<(int Road, List<Vector3> Points)> RoadRoutes(Settlements towns)
+    {
+        for (int r = 0; r < towns.Roads.Count; r++)
+        {
+            var road = towns.Roads[r];
+            if (road.Points.Length <= 25) continue;
+            var route = new List<Vector3>();
+            for (int k = 0; k < road.Points.Length; k += 4) route.Add(road.Points[k]);
+            if (route[^1] != road.Points[^1]) route.Add(road.Points[^1]);
+            yield return (r, route);
+        }
+    }
+
+    /// <summary>A checkpoint's guard post as generated: its spot, and its men at full strength.</summary>
+    public static (Vector3 At, int Men) CheckpointPost(Settlements.Site site, BakedWorld world) =>
+        (site.Centre with { Y = world.HeightAt(site.Centre.X, site.Centre.Z) }, Region.FullGarrison(site));
     private readonly List<Patrol> _patrols = new();
     private readonly RandomNumberGenerator _rng = new() { Seed = 4242 };
     private double _since;
@@ -85,6 +120,24 @@ public partial class Patrols : Node
     {
         Current = this;
         foreach (var s in Towns.Sites.Where(s => s.Kind == "outpost")) _garrisons[s.Index] = new Garrison { Site = s };
+        // Routes: the roads (each a BadWORLD patrol marker: kept, redrawn, dropped), then the ones Tom added.
+        foreach (var (road, points) in RoadRoutes(Towns))
+        {
+            var m = BadWorldMarkers.Resolve(BadWorldLink.PatrolRouteId(road), BadWorldLink.At(points[0]), BadWorldLink.Patrol.Id, null, points);
+            if (m.Outcome == Outcome.Delete) continue;
+            _routes.Add(new Route(m.Points is { Count: >= 2 } pts ? pts.ToList() : points, m.Int("men"), m.Text("vehicle", "any")));
+        }
+        foreach (var m in BadWorldMarkers.Placed())
+        {
+            if (m.Type == BadWorldLink.Patrol.Id)
+            {
+                var pts = new List<Vector3> { m.Transform.Origin };
+                if (m.Points != null) pts.AddRange(m.Points.Where(q => q.DistanceTo(pts[0]) > .5f || pts.Count > 1));
+                if (pts.Count >= 2) _routes.Add(new Route(pts, m.Int("men"), m.Text("vehicle", "any")));
+            }
+            else if (m.Type == BadWorldLink.GuardPost.Id) _posts.Add(new Post { Marker = m, Alive = Math.Max(1, m.Int("men", 2)) });
+        }
+        if (BadWorldLink.Active) GD.Print($"[patrols] {_routes.Count} patrol routes, {_posts.Count} guard posts added in BadWORLD");
         for (int k = 0; k < PatrolCount; k++) NewPatrol(awayFrom: Player.GlobalPosition);
     }
 
@@ -93,17 +146,18 @@ public partial class Patrols : Node
     /// <summary>A road, its points thinned to one every ~16 m, and a patrol somewhere along it.</summary>
     private void NewPatrol(Vector3 awayFrom)
     {
-        var roads = Towns.Roads.Where(r => r.Points.Length > 25).ToList();
-        if (roads.Count == 0) return;
+        if (_routes.Count == 0) return;
         for (int tries = 0; tries < 10; tries++)
         {
-            var road = roads[_rng.RandiRange(0, roads.Count - 1)];
-            var route = new List<Vector3>();
-            for (int k = 0; k < road.Points.Length; k += 4) route.Add(road.Points[k]);
-            if (route[^1] != road.Points[^1]) route.Add(road.Points[^1]);
+            var rt = _routes[_rng.RandiRange(0, _routes.Count - 1)];
+            var route = rt.Points;
             var p = new Patrol { Route = route, At = _rng.RandfRange(0, route.Count - 1), Back = _rng.Randf() < .5f, Size = _rng.RandiRange(2, 3) };
             if (_rng.Randf() < .3f) { p.Motor = true; if (_rng.Randf() < .4f) p.Size = _rng.RandiRange(5, 7); }   // (5+: a convoy of two)
             else p.HasDog = _rng.Randf() < .35f;
+            // Tom's settings for this route (after the rolls, so other patrols roll as before).
+            if (rt.Vehicle == "foot") p.Motor = false;
+            else if (rt.Vehicle == "jeep" && !p.Motor) { p.Motor = true; p.HasDog = false; }
+            if (rt.Men > 0) p.Size = rt.Men;
             // Not right on top of you when it starts.
             if (Pos(p).DistanceTo(awayFrom) < SpawnDistance + 100 && tries < 9) continue;
             _patrols.Add(p);
@@ -153,6 +207,18 @@ public partial class Patrols : Node
                     foreach (var x in g.Guards) if (IsInstanceValid(x)) Despawn(x);
                     g.Guards.Clear();
                 }
+            }
+        }
+
+        foreach (var post in _posts)
+        {
+            float d = Flat(post.Marker.Transform.Origin - me);
+            if (post.Guards.Count == 0 && post.Alive > 0 && d < SpawnDistance) Man(post);
+            else if (post.Guards.Count > 0 && d > FreeDistance && post.Guards.All(x => !IsInstanceValid(x) || x.State is Guard.Mood.Patrol or Guard.Mood.Dead))
+            {
+                post.Alive = post.Guards.Count(x => IsInstanceValid(x) && x.State != Guard.Mood.Dead);
+                foreach (var x in post.Guards) if (IsInstanceValid(x)) Despawn(x);
+                post.Guards.Clear();
             }
         }
 
@@ -298,12 +364,33 @@ public partial class Patrols : Node
     /// <summary>Put men at a checkpoint: a sentry at the barrier, the rest walking about.</summary>
     private void Man(Garrison g)
     {
-        var c = g.Site.Centre with { Y = World.HeightAt(g.Site.Centre.X, g.Site.Centre.Z) };
-        int n = g.Alive;
+        var (c, full) = CheckpointPost(g.Site, World);
+        // Its guard post in BadWORLD: Tom can move it, drop it (an unmanned checkpoint), or change its men.
+        var m = BadWorldMarkers.Resolve(BadWorldLink.CheckpointPostId(g.Site.Index), BadWorldLink.At(c), BadWorldLink.GuardPost.Id,
+            BadWorldLink.Props(("men", full), ("sentry", true), ("wander", 14f)));
+        if (m.Outcome == Outcome.Delete) return;
+        c = m.Transform.Origin with { Y = World.HeightAt(m.Transform.Origin.X, m.Transform.Origin.Z) };
+        int n = Math.Max(0, g.Alive + m.Int("men", full) - full);   // (the region counts the dead against full strength)
+        bool sentry = m.Bool("sentry", true);
+        float wander = m.Float("wander", 14);
         for (int k = 0; k < n; k++)
         {
             var at = c + new Vector3(MathF.Cos(k * 2.1f) * (k == 0 ? 2.5f : 6), 0, MathF.Sin(k * 2.1f) * (k == 0 ? 2.5f : 6));
-            g.Guards.Add(Spawn(at, k == 0, x => { x.PatrolMin = 6; x.PatrolMax = 14; }));
+            g.Guards.Add(Spawn(at, k == 0 && sentry, x => { x.PatrolMin = MathF.Min(6, wander * .4f); x.PatrolMax = MathF.Max(wander, x.PatrolMin + 1); }));
+        }
+    }
+
+    /// <summary>Men at a guard post Tom placed: the first on watch (if he said so), the rest about it.</summary>
+    private void Man(Post p)
+    {
+        var c = p.Marker.Transform.Origin;
+        c.Y = World.HeightAt(c.X, c.Z);
+        bool sentry = p.Marker.Bool("sentry", true);
+        float wander = p.Marker.Float("wander", 10);
+        for (int k = 0; k < p.Alive; k++)
+        {
+            var at = c + new Vector3(MathF.Cos(k * 2.1f), 0, MathF.Sin(k * 2.1f)) * (k == 0 ? 0 : MathF.Min(6, 2 + wander * .3f));
+            p.Guards.Add(Spawn(at, k == 0 && sentry, x => { x.PatrolMin = MathF.Min(4, wander * .4f); x.PatrolMax = MathF.Max(wander, x.PatrolMin + 1); }));
         }
     }
 

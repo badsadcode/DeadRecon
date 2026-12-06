@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using DeadRecon.AI;
 using DeadRecon.Gear;
+using BadWorld.Bridge;
+using BadWorld.Godot;
+using DeadRecon.BadWorld;
 using Godot;
 
 namespace DeadRecon.World;
@@ -157,21 +160,54 @@ public partial class Garrison : Node3D
 
     /// <summary>The men on duty: towers and gates always; the officer by his headquarters; the rest walk the
     /// compound (half of them asleep in the barracks at night).</summary>
+    /// <summary>
+    /// The compound's guard posts as generated, at full strength: four towers, three gates, the officer, and the yard
+    /// (the men walking the compound). For the game and the BadWORLD export (each is a guard-post marker there).
+    /// </summary>
+    public IEnumerable<(string Post, Vector3 At, bool Sentry, string Role, int Men, float Wander)> Posts()
+    {
+        if (Site is not { } s) yield break;
+        _c = s.At; _basis = new Basis(Vector3.Up, s.Yaw);
+        int k = 0;
+        foreach (var (x, z) in new[] { (-HalfW + 2, -HalfD + 2), (HalfW - 2, -HalfD + 2), (-HalfW + 2, HalfD - 2), (HalfW - 2, HalfD - 2) })
+            yield return ($"tower{k++}", L(x, z, 4.7f), true, "tower", 1, 0);
+        yield return ("gate0", L(-5, HalfD + 1.5f), true, "gate", 1, 0);
+        yield return ("gate1", L(5, HalfD + 1.5f), true, "gate", 1, 0);
+        yield return ("gate2", L(0, -HalfD - 1.5f), true, "gate", 1, 0);
+        yield return ("officer", L(18, -8), false, "officer", 1, 8);
+        yield return ("yard", L(-0.5f, -3), false, "walk", Full - 8, 32);
+    }
+
     private void Man()
     {
         if (Spawn == null) return;
         int men = Region.GarrisonMen;
         bool night = (TimeOfDay.Current?.Darkness ?? 0) > .5f;
         var posts = new List<(Vector3 At, bool Sentry, string Role)>();
-        foreach (var (x, z) in new[] { (-HalfW + 2, -HalfD + 2), (HalfW - 2, -HalfD + 2), (-HalfW + 2, HalfD - 2), (HalfW - 2, HalfD - 2) })
-            posts.Add((L(x, z, 4.7f), true, "tower"));
-        posts.Add((L(-5, HalfD + 1.5f), true, "gate"));
-        posts.Add((L(5, HalfD + 1.5f), true, "gate"));
-        posts.Add((L(0, -HalfD - 1.5f), true, "gate"));
-        posts.Add((L(18, -8), false, "officer"));
-        int walkers = men - posts.Count;
+        int yardMen = 0;
+        Vector3 yardShift = Vector3.Zero;
+        bool yard = false;
+        // Each post is a BadWORLD guard-post marker: Tom can move, drop or resize it.
+        foreach (var (post, at0, sentry0, role0, men0, wander0) in Posts())
+        {
+            var m = BadWorldMarkers.Resolve(BadWorldLink.GarrisonPostId(post), BadWorldLink.At(at0), BadWorldLink.GuardPost.Id,
+                BadWorldLink.Props(("men", men0), ("sentry", sentry0), ("wander", wander0)));
+            if (m.Outcome == Outcome.Delete) continue;
+            var at = m.Transform.Origin;
+            if (role0 == "walk") { yard = true; yardMen = m.Int("men", men0); yardShift = (at - at0) with { Y = 0 }; continue; }
+            // Moved off its tower (or anywhere): he stands on the ground there.
+            string role = role0 == "tower" && new Vector2(at.X - at0.X, at.Z - at0.Z).Length() > 1 ? "post" : role0;
+            if (role != "tower") at.Y = World.HeightAt(at.X, at.Z);
+            for (int n = 0; n < m.Int("men", men0); n++)
+                posts.Add((n == 0 ? at : at + new Vector3(MathF.Cos(n * 2.1f), 0, MathF.Sin(n * 2.1f)) * 2.5f, n == 0 && m.Bool("sentry", sentry0), role));
+        }
+        int walkers = yard ? Math.Min(men - posts.Count, yardMen) : 0;
         if (night) walkers = (walkers + 1) / 2;
-        for (int k = 0; k < Math.Max(0, walkers); k++) posts.Add((L(-14 + (k % 4) * 9, -10 + (k / 4) * 14), false, "walk"));
+        for (int k = 0; k < Math.Max(0, walkers); k++)
+        {
+            var at = L(-14 + (k % 4) * 9, -10 + (k / 4) * 14) + yardShift;
+            posts.Add((at with { Y = World.HeightAt(at.X, at.Z) }, false, "walk"));
+        }
         foreach (var (at, sentry, role) in posts.Take(men))
         {
             var g = Spawn(at, sentry, x =>

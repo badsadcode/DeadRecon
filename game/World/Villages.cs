@@ -289,6 +289,16 @@ public partial class Villages : Node3D
         return b.Layout.Houses.Select(h => h.Door).ToList();
     }
 
+    /// <summary>BadWORLD export: a site's layout (houses, fire, stalls) as the game builds it; nothing stays.</summary>
+    public SiteLayout ExportLayout(Settlements.Site site)
+    {
+        var b = Build(site);
+        RemoveChild(b.Root);
+        b.Root.QueueFree();
+        Ladders.RemoveOwner(b);
+        return b.Layout;
+    }
+
     private Built Build(Settlements.Site site)
     {
         var b = new Built { Root = new Node3D { Name = $"Site_{site.Index}" } };

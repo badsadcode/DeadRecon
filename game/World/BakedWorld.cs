@@ -176,6 +176,25 @@ public sealed class BakedWorld
         }
     }
 
+    /// <summary>
+    /// Raise (or lower) the ground at a global sample by <paramref name="metres"/>, in every tile that holds it (tiles
+    /// share their edge samples). For Tom's sculpting from BadWORLD, applied once right after loading, so drawing,
+    /// collision, placement and water all read the reshaped ground through <see cref="Ground"/>.
+    /// </summary>
+    public void AddGround(int gx, int gz, float metres)
+    {
+        if (gx < 0 || gz < 0 || gx >= SamplesPerSide || gz >= SamplesPerSide || metres == 0) return;
+        int cells = TileSamples - 1;
+        int v = Math.Clamp(Raw(_height, gx, gz) + (int)MathF.Round(metres / _step), 0, ushort.MaxValue);
+        for (int tz = Math.Max(0, (gz - 1) / cells); tz <= Math.Min(TilesPerSide - 1, gz / cells); tz++)
+        for (int tx = Math.Max(0, (gx - 1) / cells); tx <= Math.Min(TilesPerSide - 1, gx / cells); tx++)
+        {
+            int lx = gx - tx * cells, lz = gz - tz * cells;
+            if (lx < 0 || lz < 0 || lx > cells || lz > cells) continue;
+            _height[tz * TilesPerSide + tx][lz * TileSamples + lx] = (ushort)v;
+        }
+    }
+
     private static ushort[] ReadTile(string path, int samples)
     {
         var bytes = File.ReadAllBytes(path);

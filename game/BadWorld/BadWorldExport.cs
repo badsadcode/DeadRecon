@@ -29,10 +29,11 @@ public static class BadWorldExport
 
         // Terrain: the baked tiles, referenced where they are.
         string rel = Path.GetRelativePath(export.OutputFolder, worldDir).Replace('\\', '/');
+        // (The grid comes from BadWorldLink.TerrainGrid, which the game also uses to apply Tom's sculpting.)
+        var grid = BadWorldLink.TerrainGrid(world);
         export.TerrainFiles(new TerrainSpec
         {
-            Origin = [-world.Half, -world.Half], Samples = world.TileSamples, Spacing = world.Spacing,
-            TilesX = world.TilesPerSide, TilesZ = world.TilesPerSide,
+            Origin = grid.Origin, Samples = grid.Samples, Spacing = grid.Spacing, TilesX = grid.TilesX, TilesZ = grid.TilesZ,
             Encoding = new HeightEncoding { Type = "uint16-le", Min = enc.GetProperty("min").GetDouble(), Step = enc.GetProperty("step").GetDouble() },
             Height = $"{rel}/tiles/h_{{x}}_{{z}}.r16", Water = $"{rel}/tiles/w_{{x}}_{{z}}.r16",
         });
@@ -95,6 +96,8 @@ public static class BadWorldExport
         }
         villages.QueueFree();
 
+        Markers(export, main, world, towns);
+
         foreach (var (asset, path) in BadWorldLink.Props())
             export.SceneAsset(asset, Path.GetFileNameWithoutExtension(path).Replace('_', ' '), "props", path);
 
@@ -107,6 +110,61 @@ public static class BadWorldExport
             export.Spline($"{BadWorldLink.Game}:road/{rd++}", road.Kind == "" ? "road" : $"road/{road.Kind}",
                 road.Points, road.Points.Select(_ => road.Width));
 
+        // The game adds Tom's height changes to the ground at load (BadWorldLink.ApplyHeights): he can sculpt.
+        export.AppliesHeightEdits = true;
         export.Save();
+    }
+
+    /// <summary>
+    /// Gameplay markers: where villagers live and work, guard posts (checkpoints, the garrison's towers, gates,
+    /// officer and yard, soldiers resting at landmarks) and patrol routes, each as the game generates it.
+    /// </summary>
+    private static void Markers(BadWorldExporter export, Node main, BakedWorld world, Settlements towns)
+    {
+        string[] noTilt = [Placement.LockTilt];
+        export.Writer.NameLayer("villagers", "Villagers");
+        export.Writer.NameLayer("guards", "Guard posts");
+        export.Writer.NameLayer("patrols", "Patrol routes");
+
+        // Villagers: the village's own plan (VillageLife.Residents), from the layout the game builds.
+        var faces = DeadRecon.AI.SoldierBody.Catalogue("res://assets/villagers/blocky");
+        bool headman = faces.Any(f => f.Contains("headman"));
+        int faceCount = faces.Count(f => !f.Contains("headman"));
+        var villages = new Villages { World = world, Towns = towns, Viewer = new Node3D() };
+        main.AddChild(villages);
+        foreach (var site in towns.Sites.Where(s => s.Kind != "outpost" && export.InRegion(s.Centre.X, s.Centre.Z)))
+        {
+            var layout = villages.ExportLayout(site);
+            var fields = towns.Fields.FindAll(f => f.Site == site.Index);
+            foreach (var r in DeadRecon.People.VillageLife.Residents(site, layout, fields, headman, System.Math.Max(1, faceCount), world))
+                export.AddMarker("villagers", BadWorldLink.VillagerId(site.Index, r.Index), BadWorldLink.Villager.Id, BadWorldLink.At(r.HomeAt(layout)),
+                    BadWorldLink.Props(("role", DeadRecon.People.VillageLife.RoleName(r.Role))), [r.WorkAt], $"{site.Name}: {DeadRecon.People.VillageLife.RoleName(r.Role)} {r.Index + 1}", noTilt);
+        }
+        villages.QueueFree();
+
+        // Checkpoints: one post each, its men at full strength.
+        foreach (var site in towns.Sites.Where(s => s.Kind == "outpost"))
+        {
+            var (at, men) = DeadRecon.AI.Patrols.CheckpointPost(site, world);
+            export.AddMarker("guards", BadWorldLink.CheckpointPostId(site.Index), BadWorldLink.GuardPost.Id, BadWorldLink.At(at),
+                BadWorldLink.Props(("men", men), ("sentry", true), ("wander", 14f)), null, $"{site.Name} checkpoint", noTilt);
+        }
+        // The garrison's posts.
+        if (Garrison.Site is { } gs)
+        {
+            var g = new Garrison { World = world };
+            foreach (var (post, at, sentry, role, men, wander) in g.Posts())
+                export.AddMarker("guards", BadWorldLink.GarrisonPostId(post), BadWorldLink.GuardPost.Id, BadWorldLink.At(at, gs.Yaw),
+                    BadWorldLink.Props(("men", men), ("sentry", sentry), ("wander", wander)), null, $"{gs.Name}: {post}", noTilt);
+            g.Free();
+        }
+        // Soldiers resting at landmarks (they turn up some of the time).
+        foreach (var s in Landmarks.Spots.Where(s => Landmarks.SoldiersRest(s.Kind)))
+            export.AddMarker("guards", BadWorldLink.LandmarkPostId(s.Id), BadWorldLink.GuardPost.Id, BadWorldLink.At(s.At, s.Yaw),
+                BadWorldLink.Props(("men", 3), ("sentry", false), ("wander", 7f)), null, $"{s.Name}: soldiers resting", noTilt);
+        // Patrol routes: one per long road.
+        foreach (var (road, points) in DeadRecon.AI.Patrols.RoadRoutes(towns))
+            export.AddMarker("patrols", BadWorldLink.PatrolRouteId(road), BadWorldLink.Patrol.Id, BadWorldLink.At(points[0]),
+                BadWorldLink.Props(("men", 0), ("vehicle", "any")), points, $"Road {road} patrol", noTilt);
     }
 }
