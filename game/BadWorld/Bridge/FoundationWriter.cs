@@ -47,6 +47,13 @@ public sealed class FoundationWriter
 
     public void NameLayer(string layer, string name) => _layerNames[layer] = name;
 
+    /// <summary>Describe a kind of gameplay marker (once per type; markers refer to it by id).</summary>
+    public void AddMarkerType(MarkerType type)
+    {
+        if (Foundation.MarkerTypes.Any(t => t.Id == type.Id)) return;
+        Foundation.MarkerTypes.Add(type);
+    }
+
     /// <summary>Add a generated object. Ids must be unique across the whole foundation.</summary>
     public void Add(string layer, Placement p)
     {

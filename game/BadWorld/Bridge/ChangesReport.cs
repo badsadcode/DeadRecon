@@ -19,7 +19,9 @@ public static class ChangesReport
     {
         var inv = CultureInfo.InvariantCulture;
         string P(Vec3d p) => string.Format(inv, "({0:0.0}, {1:0.0}, {2:0.0})", p.X, p.Y, p.Z);
-        string AssetName(string id) => foundation?.Assets.Find(a => a.Id == id)?.Name is { Length: > 0 } n ? $"{n} (`{id}`)" : $"`{id}`";
+        string AssetName(string id) =>
+            (foundation?.Assets.Find(a => a.Id == id)?.Name ?? foundation?.MarkerTypes.Find(t => t.Id == id)?.Name) is { Length: > 0 } n ? $"{n} (`{id}`)" : $"`{id}`";
+        string Props(Dictionary<string, string>? p) => p is null || p.Count == 0 ? "" : " (" + string.Join(", ", p.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} = {kv.Value}")) + ")";
 
         var sb = new StringBuilder();
         sb.AppendLine($"# World changes: {o.Game} / {o.World}");
@@ -55,6 +57,17 @@ public static class ChangesReport
         }
 
         var deleted = o.Changes.Where(c => c.Delete).ToList();
+        if (o.Heights is { } h)
+        {
+            sb.AppendLine("## Ground reshaped");
+            sb.AppendLine();
+            double area = HeightEdits.Block * h.Grid.Spacing;
+            sb.AppendLine(string.Format(inv, "Tom sculpted the terrain in {0} area{1} of {2:0} × {2:0} m{3}. The height changes are in `{4}`, " +
+                "added to the generated ground (wherever the game reads ground height: drawing, collision, placement, water).",
+                h.Blocks, h.Blocks == 1 ? "" : "s", area,
+                h.Range is { Length: 2 } r ? string.Format(inv, ", from {0:0.##} m to +{1:0.##} m", r[0], r[1]) : "", h.File));
+            sb.AppendLine();
+        }
         if (deleted.Count > 0)
         {
             sb.AppendLine("## Deleted");
@@ -81,6 +94,8 @@ public static class ChangesReport
                     if (s.Scale != System.Numerics.Vector3.One) parts.Add(string.Format(inv, "scale {0:0.##}", s.Scale.Y));
                 }
                 if (c.Asset is not null) parts.Add($"model replaced by {AssetName(c.Asset)}");
+                if (c.Props is { Count: > 0 }) parts.Add("set " + string.Join(", ", c.Props.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} = {kv.Value}")));
+                if (c.Points is { Count: > 0 }) parts.Add($"path redrawn ({c.Points.Count} points)");
                 sb.AppendLine($"- `{c.Id}`: {(parts.Count == 0 ? "transform set (same as generated)" : string.Join(", ", parts))}{Comment(c.Comment)}");
             }
             sb.AppendLine();
@@ -91,7 +106,7 @@ public static class ChangesReport
             sb.AppendLine("## Placed by hand");
             sb.AppendLine();
             foreach (var p in o.Placed)
-                sb.AppendLine($"- {AssetName(p.Asset)} at {P(p.Position)}{(p.Name is null ? "" : $", \"{p.Name}\"")}{Comment(p.Comment)} (`{p.Id}`)");
+                sb.AppendLine($"- {AssetName(p.Asset)} at {P(p.Position)}{Props(p.Props)}{(p.Name is null ? "" : $", \"{p.Name}\"")}{Comment(p.Comment)} (`{p.Id}`)");
             sb.AppendLine();
         }
         return sb.ToString();

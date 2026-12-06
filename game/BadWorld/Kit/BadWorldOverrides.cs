@@ -56,9 +56,18 @@ public static class BadWorldOverrides
         if (!FileAccess.FileExists(path)) return;
         try
         {
-            _set = new OverrideSet(Overrides.Parse(FileAccess.GetFileAsString(path), path));
+            var parsed = Overrides.Parse(FileAccess.GetFileAsString(path), path);
+            HeightEdits? heights = null;
+            try
+            {
+                string dir = path.GetBaseDir();
+                heights = parsed.LoadHeights(rel => dir.PathJoin(rel) is var f && FileAccess.FileExists(f) ? FileAccess.GetFileAsBytes(f) : null);
+            }
+            catch (Exception ex) { GD.PushWarning($"[badworld] couldn't read the height changes for {path}: {ex.Message}. Ground as generated."); }
+            _set = new OverrideSet(parsed, heights);
             var o = _set.Overrides;
-            GD.Print($"[badworld] {path}: {o.Changes.Count} changes, {o.Placed.Count} placed objects, {o.Notes.Count} notes");
+            GD.Print($"[badworld] {path}: {o.Changes.Count} changes, {o.Placed.Count} placed objects, {o.Notes.Count} notes" +
+                     (heights is null ? "" : $", ground reshaped in {heights.BlockCount} areas"));
         }
         catch (Exception ex)
         {
@@ -67,7 +76,29 @@ public static class BadWorldOverrides
     }
 
     /// <summary>Forget the overrides (exporting for BadWORLD must see the world as the code makes it).</summary>
-    public static void Disable() { _set = OverrideSet.Empty; Applied.Clear(); }
+    public static void Disable() { _set = OverrideSet.Empty; Applied.Clear(); _heightsChecked = null; }
+
+    private static HeightEdits? _heightsChecked;
+    private static bool _heightsWarned;
+
+    /// <summary>
+    /// Tom's terrain sculpting for a terrain with this grid (<see cref="HeightEdits.GridOf"/> of what you export), or null:
+    /// none, or made on another grid (then logged once and skipped: they'd land in the wrong places). Add
+    /// <see cref="HeightEdits.At"/> wherever the game reads ground height, or <see cref="HeightEdits.AddTo"/> per tile.
+    /// </summary>
+    public static HeightEdits? HeightsFor(HeightGrid grid)
+    {
+        var h = _set.Heights;
+        if (h is null) return null;
+        if (ReferenceEquals(h, _heightsChecked)) return h;
+        if (!h.Grid.SameAs(grid))
+        {
+            if (!_heightsWarned) GD.PushWarning($"[badworld] height changes skipped: made on {h.Grid}, the terrain is now {grid}");
+            _heightsWarned = true;
+            return null;
+        }
+        return _heightsChecked = h;
+    }
 
     /// <summary>Is there any change for this id? Cheap: check before building a transform.</summary>
     public static bool Touches(string id) => _set.Touches(id);
@@ -116,7 +147,8 @@ public partial class BadWorldPlaced : Node3D
     public override void _Ready()
     {
         int made = 0;
-        foreach (var p in BadWorldOverrides.Set.Placed) if (Spawn(p.Id, p.Asset, p.Xform)) made++;
+        // Markers have no model: the game spawns them from BadWorldMarkers.Placed().
+        foreach (var p in BadWorldOverrides.Set.Placed) if (!BadWorldMarkers.IsMarker(p.Asset) && Spawn(p.Id, p.Asset, p.Xform)) made++;
         if (made > 0) GD.Print($"[badworld] placed {made} objects from BadWORLD");
     }
 

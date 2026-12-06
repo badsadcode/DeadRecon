@@ -236,14 +236,44 @@ public sealed class BadWorldExporter
         return true;
     }
 
+    /// <summary>
+    /// Add a generated gameplay marker (an NPC spawn, a patrol path...) of a type defined with
+    /// <see cref="BadWorldMarkers.Define"/>. <paramref name="props"/>: its values (missing fields take the defaults);
+    /// <paramref name="points"/>: a path's points. Skipped if outside <see cref="Region"/>.
+    /// </summary>
+    public bool AddMarker(string layer, string id, string type, Transform3D xform, System.Collections.Generic.IReadOnlyDictionary<string, string>? props = null,
+                          System.Collections.Generic.IEnumerable<Vector3>? points = null, string? name = null, params string[] locks)
+    {
+        if (!InRegion(xform.Origin.X, xform.Origin.Z)) return false;
+        if (BadWorldMarkers.TypeOf(type) is null) throw new InvalidOperationException($"Marker type {type} isn't defined: call BadWorldMarkers.Define first.");
+        var all = BadWorldMarkers.Defaults(type);
+        if (props is not null) foreach (var (k, v) in props) all[k] = v;
+        Writer.Add(layer, new Placement
+        {
+            Id = id, Asset = type, Xform = BadWorldGodot.ToXform(xform), Name = name, Props = all,
+            Points = points?.Select(p => new Vec3d(p.X, p.Y, p.Z)).ToList(), Locks = locks.Length > 0 ? locks.ToList() : null,
+        });
+        _objects++;
+        return true;
+    }
+
     public void Spline(string id, string kind, System.Collections.Generic.IEnumerable<Vector3> points, System.Collections.Generic.IEnumerable<float>? widths = null) =>
         Writer.AddSpline(new Spline
         {
             Id = id, Kind = kind, Points = points.Select(p => new Vec3d(p.X, p.Y, p.Z)).ToList(), Widths = widths?.ToList(),
         });
 
+    /// <summary>
+    /// Set when the game adds Tom's height changes wherever it reads ground height (<see cref="BadWorldOverrides.HeightsFor"/>):
+    /// BadWORLD offers sculpting only then.
+    /// </summary>
+    public bool AppliesHeightEdits { get; set; }
+
     public void Save()
     {
+        if (Writer.Foundation.Terrain is { } spec) spec.HeightEdits = AppliesHeightEdits;
+        // Every marker type the game defined, used or not: Tom can place them.
+        foreach (var t in BadWorldMarkers.Types.OrderBy(t => t.Id, StringComparer.Ordinal)) Writer.AddMarkerType(t);
         Writer.Save();
         GD.Print($"[badworld] exported {_objects:N0} objects, {Writer.Foundation.Assets.Count} assets, {Writer.Splines.Splines.Count} splines " +
                  $"for region {Region.Position} .. {Region.End} to {OutputFolder} in {_clock.Elapsed.TotalSeconds:0.0} s");

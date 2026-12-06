@@ -30,6 +30,8 @@ public sealed class Foundation
     public Bounds Bounds { get; set; } = new();
     public TerrainSpec? Terrain { get; set; }
     public List<AssetDef> Assets { get; set; } = new();
+    /// <summary>The kinds of gameplay markers this game exports (NPC spawns, patrols, loot...), described once.</summary>
+    public List<MarkerType> MarkerTypes { get; set; } = new();
     public List<LayerRef> Layers { get; set; } = new();
     /// <summary>Optional file of splines (rivers, roads), relative to the foundation folder.</summary>
     public string? Splines { get; set; }
@@ -98,6 +100,11 @@ public sealed class TerrainSpec
     public string Height { get; set; } = "terrain/h_{x}_{z}.r16";
     /// <summary>Optional water surface tiles, same encoding; the raw value 0 means dry.</summary>
     public string? Water { get; set; }
+    /// <summary>
+    /// The game adds Tom's height changes wherever it reads ground height (<see cref="HeightEdits"/>). Without it
+    /// BadWORLD doesn't offer sculpting: changes the game ignores would only mislead.
+    /// </summary>
+    public bool HeightEdits { get; set; }
 
     [JsonIgnore] public double TileSize => (Samples - 1) * Spacing;
     public string HeightPath(int x, int z) => Height.Replace("{x}", x.ToString()).Replace("{z}", z.ToString());
@@ -166,6 +173,10 @@ public sealed class Placement
     /// systems refer to can be moved but not deleted). BadWORLD doesn't offer those edits.
     /// </summary>
     [JsonPropertyName("locks")] public List<string>? Locks { get; set; }
+    /// <summary>Markers: property values by field name, written invariantly ("3", "true", "1.5", "rifle").</summary>
+    [JsonPropertyName("props")] public Dictionary<string, string>? Props { get; set; }
+    /// <summary>Path markers (patrols, routes): the points, in world space.</summary>
+    [JsonPropertyName("points")] public List<Vec3d>? Points { get; set; }
 
     [JsonIgnore]
     public Xform Xform
@@ -197,4 +208,58 @@ public sealed class Spline
     public string Kind { get; set; } = "";
     public List<Vec3d> Points { get; set; } = new();
     public List<float>? Widths { get; set; }
+}
+
+/// <summary>
+/// A kind of gameplay marker (an NPC spawn, a guard post, a patrol route, loot...). The game describes it once;
+/// BadWORLD draws its markers as pins (or lines, for paths) and builds inspector fields from <see cref="Fields"/>.
+/// A marker is an object whose <see cref="Placement.Asset"/> is a marker type id.
+/// </summary>
+public sealed class MarkerType
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Pin colour, "#rrggbb".</summary>
+    public string Color { get; set; } = "#e9a23b";
+    /// <summary><c>point</c> (a place and a heading) or <c>path</c> (a place plus points: patrols, routes).</summary>
+    public string Shape { get; set; } = "point";
+    /// <summary>Can Tom add markers of this kind? (The game must be able to spawn them from data.)</summary>
+    public bool Placeable { get; set; } = true;
+    public List<MarkerField> Fields { get; set; } = new();
+    public string? Description { get; set; }
+
+    public const string Point = "point", Path = "path";
+}
+
+/// <summary>One property of a marker type. Values are strings written invariantly.</summary>
+public sealed class MarkerField
+{
+    public string Name { get; set; } = "";
+    public string? Label { get; set; }
+    /// <summary><c>int</c>, <c>float</c>, <c>bool</c>, <c>text</c> or <c>enum</c>.</summary>
+    public string Type { get; set; } = "text";
+    public string Default { get; set; } = "";
+    /// <summary>Allowed values for <c>enum</c>.</summary>
+    public List<string>? Options { get; set; }
+    public double? Min { get; set; }
+    public double? Max { get; set; }
+    public string? Help { get; set; }
+
+    /// <summary>Is this a value this field accepts? (Numbers in range, an option of an enum, true/false.)</summary>
+    public bool Accepts(string value)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        switch (Type)
+        {
+            case "int":
+                if (!long.TryParse(value, System.Globalization.NumberStyles.Integer, inv, out long i)) return false;
+                return (Min is null || i >= Min) && (Max is null || i <= Max);
+            case "float":
+                if (!double.TryParse(value, System.Globalization.NumberStyles.Float, inv, out double d) || !double.IsFinite(d)) return false;
+                return (Min is null || d >= Min) && (Max is null || d <= Max);
+            case "bool": return value is "true" or "false";
+            case "enum": return Options?.Contains(value) == true;
+            default: return true;
+        }
+    }
 }

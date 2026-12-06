@@ -31,6 +31,8 @@ public sealed class Overrides
     /// game; <see cref="AssetDef.File"/> is relative to the game's folder (Godot: <c>res://</c> + file).
     /// </summary>
     public List<AssetDef> Assets { get; set; } = new();
+    /// <summary>Terrain sculpting: a file of height changes next to this one (see <see cref="HeightEdits"/>).</summary>
+    public HeightEditsRef? Heights { get; set; }
 
     public static Overrides Load(string path) => Parse(File.ReadAllText(path), path);
 
@@ -58,7 +60,12 @@ public sealed class Overrides
     }
 
     public ObjectChange? Find(string id) => Changes.Find(c => c.Id == id);
-    public bool IsEmpty => Changes.Count == 0 && Placed.Count == 0 && Notes.Count == 0;
+    public bool IsEmpty => Changes.Count == 0 && Placed.Count == 0 && Notes.Count == 0 && Heights is null;
+
+    /// <summary>Read the height changes this file refers to (null if none). <paramref name="readFile"/> gets the path
+    /// relative to the overrides file's folder (games with their own file system pass their own reader).</summary>
+    public HeightEdits? LoadHeights(Func<string, byte[]?> readFile) =>
+        Heights is { File.Length: > 0 } h && readFile(h.File) is { } bytes ? HeightEdits.FromBytes(bytes, h.Grid) : null;
 }
 
 public sealed class BasedOn
@@ -86,6 +93,10 @@ public sealed class ObjectChange
     public string? Asset { get; set; }
     /// <summary>Why, in Tom's words (optional; shown to Sage in CHANGES.md).</summary>
     public string? Comment { get; set; }
+    /// <summary>Markers: properties Tom changed (only those; the rest stay as generated).</summary>
+    public Dictionary<string, string>? Props { get; set; }
+    /// <summary>Path markers: the new points (all of them), in world space.</summary>
+    public List<Vec3d>? Points { get; set; }
 }
 
 public sealed class Expectation
@@ -117,6 +128,10 @@ public sealed class PlacedObject
     [JsonPropertyName("name")] public string? Name { get; set; }
     [JsonPropertyName("tags")] public List<string>? Tags { get; set; }
     [JsonPropertyName("comment")] public string? Comment { get; set; }
+    /// <summary>A marker Tom placed: its property values (all of them).</summary>
+    [JsonPropertyName("props")] public Dictionary<string, string>? Props { get; set; }
+    /// <summary>A path marker Tom placed: its points, in world space.</summary>
+    [JsonPropertyName("points")] public List<Vec3d>? Points { get; set; }
 
     [JsonIgnore]
     public Xform Xform
