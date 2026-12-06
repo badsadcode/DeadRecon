@@ -39,10 +39,15 @@ public static class BadWorldTest
                 var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(a, b));
                 return hit.Count == 0 ? "through" : $"hit at {((Vector3)hit["position"]).DistanceTo(a):0.00} m";
             }
-            string asset = BadWorldOverrides.Set.Overrides.Assets.Find(a => a.Id == near.Asset)?.Collision ?? "(default box)";
-            GD.Print($"[badworldtest] collision of {near.Id} ({asset}): down onto it {Ray(o0 + Vector3.Up * 10, o0 - Vector3.Up * 1)}; " +
-                     $"across at 0.5 m {Ray(o0 + new Vector3(4, .5f, 0), o0 + new Vector3(-4, .5f, 0))}, at 1.0 m {Ray(o0 + new Vector3(4, 1, 0), o0 + new Vector3(-4, 1, 0))}, " +
-                     $"at 1.6 m {Ray(o0 + new Vector3(4, 1.6f, 0), o0 + new Vector3(-4, 1.6f, 0))}");
+            var def_ = BadWorldOverrides.Set.Overrides.Assets.Find(a => a.Id == near.Asset);
+            string asset = def_?.Collision ?? "(default box)";
+            // Sized by the model's bounds times Tom's scale: the ray across runs from just outside it to just outside the other side.
+            float sc = (float)near.Xform.Scale.X;
+            float top = def_?.Bounds is { } bb ? (float)bb.Max.Y * sc : 3, half = def_?.Bounds is { } b2 ? (float)Math.Max(b2.Max.X, -b2.Min.X) * sc + 2 : 4;
+            string down = Ray(o0 + Vector3.Up * (top + 8), o0 - Vector3.Up);
+            GD.Print($"[badworldtest] collision of {near.Id} ({asset}, scale {sc:0.00}): model top expected {top:0.00} m up; down onto it {down} (from {top + 8:0.0} m up); " +
+                     $"across at 0.5 m {Ray(o0 + new Vector3(half, .5f, 0), o0 + new Vector3(-half, .5f, 0))}, at 1.0 m {Ray(o0 + new Vector3(half, 1, 0), o0 + new Vector3(-half, 1, 0))}, " +
+                     $"at 1.6 m {Ray(o0 + new Vector3(half, 1.6f, 0), o0 + new Vector3(-half, 1.6f, 0))} (ray {2 * half:0.0} m long)");
         }
 
         // --badworldshot=<png>: a picture of the nearest object Tom placed by hand, from about 13 m away (to see it stands right).
@@ -51,7 +56,8 @@ public static class BadWorldTest
                 .OrderBy(q => new Vector2(q.X - x, q.Z - z).Length()).Cast<Vector3?>().FirstOrDefault() is { } target)
         {
             var cam = main.GetViewport().GetCamera3D();
-            var eye = target + new Vector3(9, 4.5f, 9);
+            float far = 9 * (float)Math.Max(1, BadWorldOverrides.Set.Placed.Where(pl => !BadWorldMarkers.IsMarker(pl.Asset)).Select(pl => pl.Xform.Scale.X).DefaultIfEmpty(1).Max());
+            var eye = target + new Vector3(far, far / 2, far);
             eye.Y = MathF.Max(eye.Y, world.HeightAt(eye.X, eye.Z) + 1.7f);
             walker.GlobalPosition = eye - Vector3.Up * 1.6f;
             if (walker is DeadRecon.Player.Walker w) { w.SetFlying(true); var d = target + Vector3.Up - (eye); w.Look(Mathf.RadToDeg(MathF.Atan2(-d.X, -d.Z)), Mathf.RadToDeg(MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()))); }
