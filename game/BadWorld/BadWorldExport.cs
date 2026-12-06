@@ -63,7 +63,7 @@ public static class BadWorldExport
             export.NodeAsset(Landmarks.AssetId(s), s.Name, "landmarks", node, placeable: false);
             // Landmarks keep only a heading (Spot.Yaw) and follow the ground: they can't be tilted.
             export.AddLocked("landmarks", BadWorldLink.LandmarkId(s.Id), Landmarks.AssetId(s),
-                BadWorldGodot.Placed(s.At, s.Yaw), s.Name, [Placement.LockTilt], s.Kind.ToString().ToLowerInvariant());
+                BadWorldGodot.Placed(s.At, s.Yaw), s.Name, [Placement.LockTilt, Placement.LockHeight], s.Kind.ToString().ToLowerInvariant());
         }
         builder.QueueFree();
 
@@ -90,7 +90,7 @@ public static class BadWorldExport
                 string asset = BadWorldLink.HouseAsset(site.Index, index);
                 export.NodeAsset(asset, $"{site.Name} house {index + 1}", "houses", BadWorldExporter.ForGltf(model), placeable: false);
                 // A house is built from a heading (stilts and stairs stand on the ground): no tilting.
-                export.AddLocked("houses", BadWorldLink.HouseId(site.Index, index), asset, BadWorldGodot.Placed(at, yaw), $"{site.Name} house {index + 1}", [Placement.LockTilt], site.Kind);
+                export.AddLocked("houses", BadWorldLink.HouseId(site.Index, index), asset, BadWorldGodot.Placed(at, yaw), $"{site.Name} house {index + 1}", [Placement.LockTilt, Placement.LockHeight], site.Kind);
             }
         }
         villages.QueueFree();

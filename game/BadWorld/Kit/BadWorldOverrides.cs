@@ -47,6 +47,12 @@ public static class BadWorldOverrides
         lock (_foreign) _foreign.Clear();
         Applied.Clear();
         if (OS.GetCmdlineUserArgs().Contains("--nooverrides")) { GD.Print("[badworld] overrides off (--nooverrides)"); return; }
+        // Tests can point at another file (never touching the game's own): --badworld-overrides=<absolute path>.
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(x => x.StartsWith("--badworld-overrides="))?.Split('=', 2)[1] is { Length: > 0 } other)
+        {
+            Path = path = other;
+            GD.Print($"[badworld] using {other} instead of the game's overrides (--badworld-overrides)");
+        }
         if (!FileAccess.FileExists(path)) return;
         try
         {
