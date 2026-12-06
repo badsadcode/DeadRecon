@@ -26,6 +26,25 @@ public static class BadWorldTest
             if (f > 60 && (TreeScatter.Current?.Pending ?? 0) == 0) break;
         }
         int conflicts = BadWorldReport.Print(main.GetChildren().OfType<BadWorldPlaced>().FirstOrDefault());
+        // Collision on the nearest object Tom placed by hand: a ray down onto it, and rays across it at knee, waist and
+        // head height (a box blocks them all; a frame of posts, or a tent's open door, lets some through).
+        if (BadWorldOverrides.Set.Placed.Where(pl => !BadWorldMarkers.IsMarker(pl.Asset))
+                .OrderBy(pl => new Vector2((float)pl.Xform.Position.X - x, (float)pl.Xform.Position.Z - z).Length()).FirstOrDefault() is { } near)
+        {
+            await main.ToSignal(main.GetTree(), SceneTree.SignalName.PhysicsFrame);
+            var space = ((Node3D)main.GetChildren().OfType<BadWorldPlaced>().First()).GetWorld3D().DirectSpaceState;
+            var o0 = BadWorldGodot.ToGodot(near.Xform).Origin;
+            string Ray(Vector3 a, Vector3 b)
+            {
+                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(a, b));
+                return hit.Count == 0 ? "through" : $"hit at {((Vector3)hit["position"]).DistanceTo(a):0.00} m";
+            }
+            string asset = BadWorldOverrides.Set.Overrides.Assets.Find(a => a.Id == near.Asset)?.Collision ?? "(default box)";
+            GD.Print($"[badworldtest] collision of {near.Id} ({asset}): down onto it {Ray(o0 + Vector3.Up * 10, o0 - Vector3.Up * 1)}; " +
+                     $"across at 0.5 m {Ray(o0 + new Vector3(4, .5f, 0), o0 + new Vector3(-4, .5f, 0))}, at 1.0 m {Ray(o0 + new Vector3(4, 1, 0), o0 + new Vector3(-4, 1, 0))}, " +
+                     $"at 1.6 m {Ray(o0 + new Vector3(4, 1.6f, 0), o0 + new Vector3(-4, 1.6f, 0))}");
+        }
+
         // --badworldshot=<png>: a picture of the nearest object Tom placed by hand, from about 13 m away (to see it stands right).
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--badworldshot="))?.Split('=', 2)[1] is { Length: > 0 } shot
             && BadWorldOverrides.Set.Placed.Where(pl => !BadWorldMarkers.IsMarker(pl.Asset)).Select(pl => BadWorldGodot.ToGodot(pl.Xform).Origin)
