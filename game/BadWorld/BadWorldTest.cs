@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using BadWorld.Godot;
@@ -25,6 +26,21 @@ public static class BadWorldTest
             if (f > 60 && (TreeScatter.Current?.Pending ?? 0) == 0) break;
         }
         int conflicts = BadWorldReport.Print(main.GetChildren().OfType<BadWorldPlaced>().FirstOrDefault());
+        // --badworldshot=<png>: a picture of the nearest object Tom placed by hand, from about 13 m away (to see it stands right).
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--badworldshot="))?.Split('=', 2)[1] is { Length: > 0 } shot
+            && BadWorldOverrides.Set.Placed.Where(pl => !BadWorldMarkers.IsMarker(pl.Asset)).Select(pl => BadWorldGodot.ToGodot(pl.Xform).Origin)
+                .OrderBy(q => new Vector2(q.X - x, q.Z - z).Length()).Cast<Vector3?>().FirstOrDefault() is { } target)
+        {
+            var cam = main.GetViewport().GetCamera3D();
+            var eye = target + new Vector3(9, 4.5f, 9);
+            eye.Y = MathF.Max(eye.Y, world.HeightAt(eye.X, eye.Z) + 1.7f);
+            walker.GlobalPosition = eye - Vector3.Up * 1.6f;
+            if (walker is DeadRecon.Player.Walker w) { w.SetFlying(true); var d = target + Vector3.Up - (eye); w.Look(Mathf.RadToDeg(MathF.Atan2(-d.X, -d.Z)), Mathf.RadToDeg(MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()))); }
+            for (int f = 0; f < 90; f++) await main.ToSignal(main.GetTree(), SceneTree.SignalName.ProcessFrame);
+            await main.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            main.GetViewport().GetTexture().GetImage().SavePng(shot);
+            GD.Print($"[badworldtest] picture of the placed object at {target.X:0.0},{target.Y:0.0},{target.Z:0.0} (ground there {world.HeightAt(target.X, target.Z):0.0}): {shot}");
+        }
         // Sculpting: the ground here (with Tom's height changes, if any) and how much they add.
         var heights = BadWorldOverrides.HeightsFor(global::BadWorld.Bridge.HeightEdits.GridOf(BadWorldLink.TerrainGrid(world)));
         GD.Print($"[badworldtest] ground at {x:0},{z:0}: {world.HeightAt(x, z):0.00} m (sculpting adds {heights?.At(x, z) ?? 0:+0.00;-0.00;0} m)");

@@ -107,6 +107,7 @@ public partial class Main : Node3D
 		_walker = new Walker { ProcessMode = ProcessModeEnum.Disabled };
 		AddChild(_walker);
 		var spawn = FindSpawn();
+		GD.Print($"[start] a new game starts at {spawn.position.X:0.0},{spawn.position.Y:0.0},{spawn.position.Z:0.0} (by the water nearest the middle)");
 		// After a finished operation the next one starts where you were standing.
 		if (_continueFrom is { } here)
 		{
