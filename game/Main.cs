@@ -88,7 +88,7 @@ public partial class Main : Node3D
 		var badworldExport = global::BadWorld.Godot.BadWorldExporter.FromCommandLine();
 		if (badworldExport == null) { DeadRecon.BadWorld.BadWorldLink.Load(_world.Name); DeadRecon.BadWorld.BadWorldLink.ApplyHeights(_world); }
 		_towns = Settlements.Load(dir, _world);
-		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels") || a.StartsWith("--packtest") || a.StartsWith("--misttest") || a.StartsWith("--perftest") || a.StartsWith("--badworld-export") || a.StartsWith("--badworldtest"));
+		bool testing = args.Any(a => a.StartsWith("--shots") || a.StartsWith("--aitest") || a.StartsWith("--treetest") || a.StartsWith("--raintest") || a.StartsWith("--missiontest") || a.StartsWith("--squadtest") || a.StartsWith("--hudtest") || a.StartsWith("--chartest") || a.StartsWith("--ragdolltest") || a.StartsWith("--movetest") || a.StartsWith("--guntest") || a.StartsWith("--rangetest") || a.StartsWith("--daytest") || a.StartsWith("--villagetest") || a.StartsWith("--lifetest") || a.StartsWith("--kittest") || a.StartsWith("--patroltest") || a.StartsWith("--jobtest") || a.StartsWith("--basetest") || a.StartsWith("--optest") || a.StartsWith("--squadbasetest") || a.StartsWith("--risktest") || a.StartsWith("--zootest") || a.StartsWith("--snaketest") || a.StartsWith("--rocktest") || a.StartsWith("--resumetest") || a.StartsWith("--downtest") || a.StartsWith("--meleetest") || a.StartsWith("--rivertest") || a.StartsWith("--moraletest") || a.StartsWith("--windtest") || a.StartsWith("--dogtest") || a.StartsWith("--tacticstest") || a.StartsWith("--chaintest") || a.StartsWith("--jeeptest") || a.StartsWith("--handlingtest") || a.StartsWith("--jeep2test") || a.StartsWith("--talktest") || a.StartsWith("--convoytest") || a.StartsWith("--uitest") || a.StartsWith("--regiontest") || a.StartsWith("--acttest") || a.StartsWith("--eventtest") || a.StartsWith("--handstest") || a.StartsWith("--fittest") || a.StartsWith("--magtest") || a.StartsWith("--sizetest") || a.StartsWith("--menutest") || a.StartsWith("--propview") || a.StartsWith("--calltest") || a.StartsWith("--poitest") || a.StartsWith("--slottest") || a.StartsWith("--garrisontest") || a.StartsWith("--gopstest") || a.StartsWith("--settingtest") || a.StartsWith("--boattest") || a.StartsWith("--exportmodels") || a.StartsWith("--packtest") || a.StartsWith("--misttest") || a.StartsWith("--perftest") || a.StartsWith("--lookat") || a.StartsWith("--badworld-export") || a.StartsWith("--badworldtest"));
 		DeadRecon.World.Region.Persist = !testing;   // tests neither read nor write your saved valley
 		DeadRecon.World.Region.Load(_world.Name, _towns);
 		Foliage.Clear(); // static registry: a fresh run (new operation) re-registers what it plants
@@ -502,6 +502,7 @@ public partial class Main : Node3D
 		if (Arg("gopstest", "") != "") _ = RunGarrisonOpTest(Arg("gopstest", ""));
 		if (Arg("boattest", "") != "") _ = RunBoatTest(Arg("boattest", ""));
 		if (Arg("perftest", "") != "") _ = RunPerfTest(Arg("perftest", ""));
+		if (Arg("lookat", "") != "") _ = LookAt(Arg("lookat", ""));
 		if (Arg("misttest", "") != "") _ = RunMistTest(Arg("misttest", ""));
 		if (Arg("packtest", "") != "") _ = RunPackTest(Arg("packtest", ""));
 		if (Arg("exportmodels", "") != "") _ = RunExportModels(Arg("exportmodels", ""));
@@ -3089,6 +3090,25 @@ public partial class Main : Node3D
 		catch (Exception e) { GD.PrintErr($"[gopstest] FAILED: {e}"); }
 		DeadRecon.World.Region.TestFile = null;
 		GetTree().Quit();
+	}
+
+	/// <summary>
+	/// --lookat=x,z: play from a few metres off (x, z), facing it, to look at something (Tom's BadWORLD edits). Like a
+	/// test, it never touches your saves; you can't be hurt. Nothing scripted after that: walk about, quit when done.
+	/// </summary>
+	private async Task LookAt(string at)
+	{
+		var inv = System.Globalization.CultureInfo.InvariantCulture;
+		var p = at.Split(',');
+		float x = float.Parse(p[0], inv), z = float.Parse(p[1], inv);
+		for (int f = 0; f < 5; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		_walker.Invulnerable = true;
+		var stand = new Vector3(x + 8, 0, z + 6);
+		stand.Y = _world.HeightAt(stand.X, stand.Z) + .3f;
+		_walker.GlobalPosition = stand; _walker.Velocity = Vector3.Zero;
+		var d = new Vector3(x, _world.HeightAt(x, z) + 3, z) - (stand + Vector3.Up * 1.6f);
+		_walker.Look(Mathf.RadToDeg(MathF.Atan2(-d.X, -d.Z)), Mathf.RadToDeg(MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length())));
+		GD.Print($"[lookat] standing at {stand.X:0},{stand.Z:0}, looking at {x:0},{z:0}");
 	}
 
 	/// <summary>Frame rate (vsync off) at fixed spots: the start, a village, a bamboo grove, over the jungle. Run it with
