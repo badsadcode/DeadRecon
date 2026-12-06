@@ -131,15 +131,19 @@ public static class BadWorldOverrides
 /// <summary>
 /// Spawns what Tom placed by hand in BadWORLD, and swapped-in models their generator can't draw. The game says
 /// how to make an asset (<see cref="Make"/>: usually load a scene, sometimes build a mesh). Objects without a
-/// physics body get a box collider from their bounds, so you can't walk through sandbags.
+/// physics body of their own get collision by the asset's setting (<see cref="AssetDef.Collision"/>, set in BadWORLD
+/// for models Tom imported; <see cref="CollisionFor"/> for others): none, a box around the bounds (the default), the
+/// convex hull of each mesh, or each mesh's own triangles (a tent you can walk into).
 /// </summary>
 public partial class BadWorldPlaced : Node3D
 {
     /// <summary>Make a model for an asset id, or null if the game doesn't know it.</summary>
     /// <remarks>Not <c>required</c>: Godot creates nodes through a parameterless constructor.</remarks>
     public Func<string, Node3D?> Make { get; init; } = _ => null;
-    /// <summary>Add a box collider to objects that have no physics body of their own.</summary>
+    /// <summary>Give objects that have no physics body of their own the collision their asset asks for.</summary>
     public bool AddColliders { get; init; } = true;
+    /// <summary>Collision for assets that aren't Tom's imports (the game's own models placed by hand); null: a box.</summary>
+    public Func<string, string?> CollisionFor { get; init; } = _ => null;
 
     private readonly HashSet<string> _spawned = new();
     private double _since;
@@ -175,14 +179,37 @@ public partial class BadWorldPlaced : Node3D
         node.Name = id.Replace(':', '_').Replace('/', '_');
         node.Transform = BadWorldGodot.ToGodot(xform);
         AddChild(node);
-        if (AddColliders && !HasBody(node) && BadWorldGodot.MeshBounds(node) is { } box && box.Size.Y > .3f)
-        {
-            var body = new StaticBody3D();
-            body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size }, Position = box.GetCenter() });
-            node.AddChild(body);
-        }
+        if (AddColliders && !HasBody(node))
+            AddCollision(node, BadWorldOverrides.Set.Overrides.Assets.Find(a => a.Id == asset)?.Collision ?? CollisionFor(asset));
         return true;
     }
+
+    /// <summary>Collision for a model with none of its own: <c>none</c>, <c>box</c> (default), <c>convex</c> or <c>mesh</c>.</summary>
+    public static void AddCollision(Node3D node, string? mode)
+    {
+        switch (mode ?? AssetDef.CollisionBox)
+        {
+            case AssetDef.CollisionNone: return;
+            case AssetDef.CollisionConvex:
+                foreach (var mi in Meshes(node)) mi.CreateConvexCollision(true, false);
+                return;
+            case AssetDef.CollisionMesh:
+                foreach (var mi in Meshes(node)) mi.CreateTrimeshCollision();
+                return;
+            default:
+                // A thin box (a rug, a decal) isn't worth stopping the player for.
+                if (BadWorldGodot.MeshBounds(node) is { } box && box.Size.Y > .3f)
+                {
+                    var body = new StaticBody3D();
+                    body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size }, Position = box.GetCenter() });
+                    node.AddChild(body);
+                }
+                return;
+        }
+    }
+
+    private static IEnumerable<MeshInstance3D> Meshes(Node n) =>
+        (n is MeshInstance3D { Mesh: not null } mi ? [mi] : Enumerable.Empty<MeshInstance3D>()).Concat(n.GetChildren().SelectMany(Meshes)).ToList();
 
     /// <summary>
     /// A model Tom brought in with BadWORLD (overrides "assets"): its file was copied into the game. Once Godot has
@@ -192,11 +219,74 @@ public partial class BadWorldPlaced : Node3D
     {
         if (BadWorldOverrides.Set.Overrides.Assets.Find(a => a.Id == asset)?.File is not { } file) return null;
         string res = "res://" + file;
-        if (ResourceLoader.Exists(res)) return ResourceLoader.Load<PackedScene>(res).Instantiate<Node3D>();
+        if (ResourceLoader.Exists(res))
+        {
+            // Godot's importer already made bodies for -col names (and removed the suffixes); Noor extras it doesn't know.
+            var scene = ResourceLoader.Load<PackedScene>(res).Instantiate<Node3D>();
+            BuildCollisionNodes(scene);
+            return scene;
+        }
         var doc = new GltfDocument();
         var state = new GltfState();
         if (doc.AppendFromFile(ProjectSettings.GlobalizePath(res), state) != Error.Ok) return null;
-        return doc.GenerateScene(state) as Node3D;
+        if (doc.GenerateScene(state) is not Node3D root) return null;
+        BuildCollisionNodes(root);
+        return root;
+    }
+
+    /// <summary>
+    /// Collision nodes in a glTF loaded at runtime (Godot's importer does this for imported scenes; a runtime glTF
+    /// load doesn't): <c>-colonly</c> / <c>-convcolonly</c> become a body and are hidden, <c>-col</c> / <c>-convcol</c>
+    /// become a body and stay drawn, and nodes with Noor Interchange's <c>extras.noor.collision</c> (if Godot kept the
+    /// extras as metadata) become that shape and are hidden.
+    /// </summary>
+    public static void BuildCollisionNodes(Node root)
+    {
+        foreach (var mi in Meshes(root))
+        {
+            string name = mi.Name.ToString();
+            string? kind = null;
+            bool keep = false;
+            if (name.EndsWith("-colonly", StringComparison.OrdinalIgnoreCase)) kind = "mesh";
+            else if (name.EndsWith("-convcolonly", StringComparison.OrdinalIgnoreCase)) kind = "convex";
+            else if (name.EndsWith("-col", StringComparison.OrdinalIgnoreCase)) { kind = "mesh"; keep = true; }
+            else if (name.EndsWith("-convcol", StringComparison.OrdinalIgnoreCase)) { kind = "convex"; keep = true; }
+            else kind = NoorCollision(mi);
+            if (kind is null) continue;
+            switch (kind)
+            {
+                case "convex": mi.CreateConvexCollision(true, false); break;
+                case "box" or "sphere" or "capsule":
+                {
+                    var aabb = mi.GetAabb();
+                    Shape3D shape = kind switch
+                    {
+                        "sphere" => new SphereShape3D { Radius = Math.Max(aabb.Size.X, Math.Max(aabb.Size.Y, aabb.Size.Z)) / 2 },
+                        "capsule" => new CapsuleShape3D { Radius = Math.Max(aabb.Size.X, aabb.Size.Z) / 2, Height = aabb.Size.Y },
+                        _ => new BoxShape3D { Size = aabb.Size },
+                    };
+                    var body = new StaticBody3D();
+                    body.AddChild(new CollisionShape3D { Shape = shape, Position = aabb.GetCenter() });
+                    mi.AddChild(body);
+                    break;
+                }
+                default: mi.CreateTrimeshCollision(); break;
+            }
+            if (!keep) mi.Visible = false;   // physics doesn't care; the player shouldn't see a collision hull
+        }
+    }
+
+    private static string? NoorCollision(Node n)
+    {
+        if (!n.HasMeta("extras")) return null;
+        var extras = n.GetMeta("extras");
+        if (extras.VariantType != Variant.Type.Dictionary) return null;
+        var d = extras.AsGodotDictionary();
+        if (!d.ContainsKey("noor") || d["noor"].VariantType != Variant.Type.Dictionary) return null;
+        var noor = d["noor"].AsGodotDictionary();
+        if (!noor.ContainsKey("collision")) return null;
+        var c = noor["collision"];
+        return c.VariantType == Variant.Type.String ? c.AsString() : "mesh";
     }
 
     private static bool HasBody(Node n) => n is CollisionObject3D || n.GetChildren().Any(HasBody);

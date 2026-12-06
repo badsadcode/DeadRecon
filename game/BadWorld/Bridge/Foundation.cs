@@ -24,7 +24,11 @@ public sealed class Foundation
     /// <summary>Which world of the game (<c>jungle</c>).</summary>
     public string World { get; set; } = "";
     public GeneratorInfo Generator { get; set; } = new();
-    public DateTimeOffset Exported { get; set; }
+    /// <summary>
+    /// When it was exported. Not written by <see cref="FoundationWriter"/> (two exports of the same world must be the
+    /// same bytes); when it's missing, <see cref="Load"/> takes foundation.json's file time.
+    /// </summary>
+    public DateTimeOffset? Exported { get; set; }
     public SpaceInfo Space { get; set; } = new();
     /// <summary>Area this export covers (it may be a region of a larger world).</summary>
     public Bounds Bounds { get; set; } = new();
@@ -42,6 +46,7 @@ public sealed class Foundation
     {
         var f = Json.Read<Foundation>(Path.Combine(folder, FileName));
         if (f.Format != FormatId) throw new InvalidDataException($"Unknown foundation format '{f.Format}' (expected {FormatId}).");
+        f.Exported ??= File.GetLastWriteTimeUtc(Path.Combine(folder, FileName));
         return f;
     }
 
@@ -137,6 +142,16 @@ public sealed class AssetDef
     public string? EnginePath { get; set; }
     /// <summary>Can Tom place more of these by hand? False for things only a generator should make.</summary>
     public bool Placeable { get; set; } = true;
+    /// <summary>
+    /// What's solid when the game spawns it by hand-placement and the model has no collision of its own:
+    /// <see cref="CollisionNone"/>, <see cref="CollisionBox"/> (the default when null), <see cref="CollisionConvex"/> or
+    /// <see cref="CollisionMesh"/> (the words of Noor Interchange's <c>extras.noor.collision</c>). Models that bring
+    /// their own collision nodes (<c>-colonly</c>, <c>-convcolonly</c>, <c>-col</c>, <c>extras.noor.collision</c>) use those.
+    /// </summary>
+    public string? Collision { get; set; }
+
+    public const string CollisionNone = "none", CollisionBox = "box", CollisionConvex = "convex", CollisionMesh = "mesh";
+    public static readonly string[] CollisionModes = [CollisionNone, CollisionBox, CollisionConvex, CollisionMesh];
 }
 
 public sealed class LayerRef
@@ -188,6 +203,8 @@ public sealed class Placement
     public const string LockMove = "move", LockDelete = "delete", LockReplace = "replace";
     /// <summary>The game can only turn this object about the up axis (it stores a heading, not a full rotation).</summary>
     public const string LockTilt = "tilt";
+    /// <summary>The game can't scale this object (it builds it at its own size).</summary>
+    public const string LockScale = "scale";
     /// <summary>The game stands this object on the ground wherever it is: its height can't be set (it keeps its
     /// generated height above the ground when moved).</summary>
     public const string LockHeight = "height";

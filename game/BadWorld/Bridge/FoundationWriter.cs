@@ -36,7 +36,7 @@ public sealed class FoundationWriter
         _staging = _folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + ".staging";
         if (Directory.Exists(_staging)) Directory.Delete(_staging, true);
         Directory.CreateDirectory(_staging);
-        Foundation = new Foundation { Game = game, World = world, Generator = generator, Exported = DateTimeOffset.UtcNow };
+        Foundation = new Foundation { Game = game, World = world, Generator = generator };   // no time: same world, same bytes
     }
 
     public void AddAsset(AssetDef asset)
