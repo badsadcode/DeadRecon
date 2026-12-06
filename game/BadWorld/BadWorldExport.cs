@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -72,12 +73,23 @@ public static class BadWorldExport
         var villages = new Villages { World = world, Towns = towns, Viewer = new Node3D() };
         main.AddChild(villages);
         string[] all = [Placement.LockMove, Placement.LockDelete, Placement.LockReplace];
+        export.Writer.NameLayer("houses", "Houses");
         foreach (var site in towns.Sites.Where(s => export.InRegion(s.Centre.X, s.Centre.Z)))
         {
-            var node = BadWorldExporter.ForGltf(villages.BuildForExport(site, out var origin));
+            // The village without its houses (plaza, well, stalls, fields) stays locked; each house is its own
+            // object Tom can delete, move, turn or swap for a prop (Villages builds every house from its own
+            // random draws, so changing one leaves the rest as they were).
+            var houses = new List<(int Index, Vector3 At, float Yaw, Node3D Model)>();
+            var node = BadWorldExporter.ForGltf(villages.BuildForExport(site, out var origin, houses));
             string id = BadWorldLink.VillageId(site.Index);
             export.NodeAsset(id, site.Name, site.Kind == "outpost" ? "checkpoints" : "villages", node, placeable: false);
             export.AddLocked("villages", id, id, BadWorldGodot.Placed(origin, 0), site.Name, all, site.Kind);
+            foreach (var (index, at, yaw, model) in houses)
+            {
+                string asset = BadWorldLink.HouseAsset(site.Index, index);
+                export.NodeAsset(asset, $"{site.Name} house {index + 1}", "houses", BadWorldExporter.ForGltf(model), placeable: false);
+                export.Add("houses", BadWorldLink.HouseId(site.Index, index), asset, BadWorldGodot.Placed(at, yaw), $"{site.Name} house {index + 1}", site.Kind);
+            }
         }
         villages.QueueFree();
 

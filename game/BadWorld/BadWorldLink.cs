@@ -24,6 +24,10 @@ public static class BadWorldLink
     public static string TreeId(string layer, uint ax, uint az) => $"{Game}:tree/{layer}/{ax}_{az}";
     public static string LandmarkId(string spotId) => $"{Game}:landmark/{spotId}";
     public static string VillageId(int site) => $"{Game}:village/{site}";
+    /// <summary>The n-th house a village builds (the same numbering burnt houses use).</summary>
+    public static string HouseId(int site, int index) => $"{Game}:village/{site}/house/{index}";
+    /// <summary>Each house is its own model (sizes, verandas, clutter all differ).</summary>
+    public static string HouseAsset(int site, int index) => $"{Game}:house/{site}_{index}";
     public static string TreeAsset(string kindName) => $"{Game}:tree/{BadWorldGodot.Slug(kindName)}";
     public static string PropAsset(string path) => $"{Game}:prop/{BadWorldGodot.Slug(Path.GetFileNameWithoutExtension(path))}";
 

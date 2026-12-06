@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BadWorld.Bridge;
+using BadWorld.Godot;
+using DeadRecon.BadWorld;
 using Godot;
 
 namespace DeadRecon.World;
@@ -45,6 +48,10 @@ public partial class Villages : Node3D
     }
     private SiteLayout _layout = new();
     private object? _ladderOwner;
+    /// <summary>Building a house only to take its random draws (a house Tom moved or deleted): register nothing.</summary>
+    private bool _dry;
+    /// <summary>Export: houses go here, each in its own kit, instead of into the village mesh.</summary>
+    private List<(int Index, Vector3 At, float Yaw, Kit Kit)>? _houseKits;
     public SiteLayout? LayoutOf(int site) => _built.TryGetValue(site, out var b) ? b.Layout : null;
 
     /// <summary>Build a site again on the next pass (its marks changed: a burnt house). Tests.</summary>
@@ -242,15 +249,44 @@ public partial class Villages : Node3D
     /// For the BadWORLD export: a settlement (or checkpoint) built as in the game, in its own space (origin at the
     /// site centre on the ground). The caller frees the node.
     /// </summary>
-    public Node3D BuildForExport(Settlements.Site site, out Vector3 origin)
+    public Node3D BuildForExport(Settlements.Site site, out Vector3 origin) => BuildForExport(site, out origin, null);
+
+    /// <summary>Like <see cref="BuildForExport(Settlements.Site, out Vector3)"/>, with the houses left out of the
+    /// village and returned one by one (index, ground position, yaw, model in its own space).</summary>
+    public Node3D BuildForExport(Settlements.Site site, out Vector3 origin, List<(int Index, Vector3 At, float Yaw, Node3D Model)>? houses)
     {
+        _houseKits = houses is null ? null : new();
         var b = Build(site);
+        var kits = _houseKits;
+        _houseKits = null;
+        if (houses is not null && kits is not null)
+            foreach (var (index, at, yaw, kit) in kits)
+            {
+                var ground = Ground(at);
+                var mesh = kit.Commit();
+                kit.Body.Free();   // BadWORLD only draws
+                mesh.Transform = new Transform3D(new Basis(Vector3.Up, yaw), ground).AffineInverse();   // into the house's own space
+                var model = new Node3D { Name = $"House_{site.Index}_{index}" };
+                model.AddChild(mesh);
+                houses.Add((index, ground, yaw, model));
+            }
         RemoveChild(b.Root);
         origin = site.Centre with { Y = World.HeightAt(site.Centre.X, site.Centre.Z) };
         b.Root.Position = -origin;   // pieces are built in world space under a root at the origin
         var wrapper = new Node3D { Name = $"Village_{site.Index}" };
         wrapper.AddChild(b.Root);
         return wrapper;
+    }
+
+    /// <summary>Tests: build a site now (with or without Tom's changes, as currently loaded) and return its house
+    /// doors in build order; nothing stays in the scene.</summary>
+    public List<Vector3> DoorsOf(Settlements.Site site)
+    {
+        var b = Build(site);
+        RemoveChild(b.Root);
+        b.Root.QueueFree();
+        Ladders.RemoveOwner(b);
+        return b.Layout.Houses.Select(h => h.Door).ToList();
     }
 
     private Built Build(Settlements.Site site)
@@ -328,16 +364,65 @@ public partial class Villages : Node3D
                 placed++;
                 continue;
             }
-            Vector3? lamp = stilt ? StiltHouse(kit, at, yaw, w, d, rng) : GroundHut(kit, at, yaw, w, d, rng, _thatch, _bamboo);
-            if (lamp is { } l && lamps < 4 && rng.Randf() < .6f)
+            // One house: its building, maybe a lamp, its clutter. The order of random draws is exactly the one
+            // villages always had, so every village looks as it did before houses could be edited.
+            (Vector3? Lamp, bool Lit) House(Kit k, Vector3 hAt, float hYaw, RandomNumberGenerator r, bool lampAllowed)
+            {
+                Vector3? hl = stilt ? StiltHouse(k, hAt, hYaw, w, d, r) : GroundHut(k, hAt, hYaw, w, d, r, _thatch, _bamboo);
+                bool lit = hl is not null && lampAllowed && r.Randf() < .6f;
+                Clutter(k, hAt, hYaw, w, d, stilt, r);
+                return (hl, lit);
+            }
+            void Lamp(Vector3 at2)
             {
                 var light = new OmniLight3D { LightColor = new Color(1f, .66f, .36f), OmniRange = 7, LightEnergy = 0, ShadowEnabled = false, Visible = false };
                 b.Root.AddChild(light);
-                light.Position = l;   // the site root sits at the origin
+                light.Position = at2;   // the site root sits at the origin
                 b.Lights.Add((light, 2.4f, false));
-                lamps++;
             }
-            Clutter(kit, at, yaw, w, d, stilt, rng);
+
+            string houseId = BadWorldLink.HouseId(site.Index, placed);
+            if (_houseKits is not null)
+            {
+                // Export: each house in its own kit (its own model in BadWORLD); same draws as in the game.
+                var hk = new Kit();
+                var (_, lit) = House(hk, at, yaw, rng, lamps < 4);
+                if (lit) lamps++;
+                _houseKits.Add((placed, at, yaw, hk));
+            }
+            else if (!BadWorldLink.Active || !BadWorldOverrides.Touches(houseId))
+            {
+                var (hl, lit) = House(kit, at, yaw, rng, lamps < 4);
+                if (lit) { Lamp(hl!.Value); lamps++; }
+            }
+            else
+            {
+                // Tom changed this house in BadWORLD. First take the draws it always took (built nowhere, no stairs
+                // or doors registered), so the houses after it stay exactly the same...
+                bool allowed = lamps < 4;
+                var seed = rng.Seed; var state = rng.State;
+                _dry = true;
+                var scratch = new Kit();
+                var (_, lit0) = House(scratch, at, yaw, rng, allowed);
+                scratch.Body.Free();   // its collision was never used
+                _dry = false;
+                if (lit0) lamps++;
+                // ...then build it the way Tom wants: the same house (same draws) somewhere else, or not at all.
+                var res = BadWorldLink.Resolve(houseId, BadWorldGodot.Placed(Ground(at), yaw), BadWorldLink.HouseAsset(site.Index, placed));
+                if (res.Outcome == Outcome.Keep)
+                {
+                    var (hl, lit) = House(kit, at, yaw, new RandomNumberGenerator { Seed = seed, State = state }, allowed);
+                    if (lit) Lamp(hl!.Value);
+                }
+                else if (res.Outcome == Outcome.Change && res.Asset != BadWorldLink.HouseAsset(site.Index, placed))
+                    BadWorldLink.AddForeign(houseId, res.Asset, res.Xform);   // swapped for a prop: spawned as one
+                else if (res.Outcome == Outcome.Change)
+                {
+                    var t = BadWorldGodot.ToGodot(res.Xform);
+                    var (hl, lit) = House(kit, t.Origin, BadWorldGodot.YawOf(t), new RandomNumberGenerator { Seed = seed, State = state }, allowed);
+                    if (lit) Lamp(hl!.Value);
+                }
+            }
             placed++;
         }
     }
@@ -474,8 +559,8 @@ public partial class Villages : Node3D
             float f = s / (steps + 1f);
             k.Box(_wood, new Vector3(.9f, .05f, .26f), L(new Vector3(sxs, -rise * f, front + run * f - .02f)), solid: false);
         }
-        Stairs.Add((H * new Vector3(sxs, -rise, front + run + .6f), H * new Vector3(sxs, 0, front - .4f)));
-        _layout.Houses.Add(new SiteLayout.House(H * new Vector3(sxs, -rise, front + run + .6f), H * new Vector3(sxs, .05f, front - .5f),
+        if (!_dry) Stairs.Add((H * new Vector3(sxs, -rise, front + run + .6f), H * new Vector3(sxs, 0, front - .4f)));
+        if (!_dry) _layout.Houses.Add(new SiteLayout.House(H * new Vector3(sxs, -rise, front + run + .6f), H * new Vector3(sxs, .05f, front - .5f),
                                                 H * new Vector3(dx, .05f, d / 2 - .7f),
                                                 Ground(H * new Vector3(0, 0, 0))));
 
@@ -515,7 +600,7 @@ public partial class Villages : Node3D
         var roofXf = L(new Vector3(0, wh + rh / 2 - .05f, 0), new Basis(Vector3.Up, MathF.PI / 2));
         k.Add(roof, prism, roofXf);
         k.Shape(prism.CreateConvexShape(), roofXf);
-        if (roof != _tin) { var door = Ground(H * new Vector3(0, 0, d / 2 + .9f)); _layout.Houses.Add(new SiteLayout.House(door, door, Ground(H * new Vector3(0, 0, 0)), null)); }
+        if (roof != _tin && !_dry) { var door = Ground(H * new Vector3(0, 0, d / 2 + .9f)); _layout.Houses.Add(new SiteLayout.House(door, door, Ground(H * new Vector3(0, 0, 0)), null)); }
         return H * new Vector3(0, wh - .5f, 0);
     }
 
