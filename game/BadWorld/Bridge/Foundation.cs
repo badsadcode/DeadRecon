@@ -175,6 +175,8 @@ public sealed class Placement
     }
 
     public const string LockMove = "move", LockDelete = "delete", LockReplace = "replace";
+    /// <summary>The game can only turn this object about the up axis (it stores a heading, not a full rotation).</summary>
+    public const string LockTilt = "tilt";
 }
 
 public sealed class SplineSet
