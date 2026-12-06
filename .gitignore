@@ -16,6 +16,8 @@ obj/
 !/assets/ui/
 # ...and the building textures (docs/BUILDING_TEXTURES_BRIEF.md)
 !/assets/textures/
+# ...and Tom's models placed in BadWORLD (his files: committed with the overrides)
+!/assets/badworld/
 /assets/textures/*
 !/assets/textures/buildings/
 # ...and small props (sandbags and friends)
